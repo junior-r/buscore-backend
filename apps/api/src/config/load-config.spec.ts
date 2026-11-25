@@ -9,6 +9,7 @@ const files: Record<string, string> = {
   '/run/secrets/links': 'links-placeholder\n',
 };
 const PROD_FILES = {
+  PUBLIC_BASE_URL: 'https://buscore.example.test',
   JWT_PRIVATE_KEY_FILE: '/run/secrets/jwt',
   INTERNAL_TOKEN_FILE: '/run/secrets/internal',
   DOWNLOAD_LINK_SECRET_FILE: '/run/secrets/links',
@@ -67,6 +68,20 @@ describe('loadConfig', () => {
       read,
     );
     expect(ok.config.secrets.databaseUrl).toBe('postgresql://placeholder@db/buscore');
+  });
+
+  it('production refuses a plain http base URL (cookies would not be Secure)', () => {
+    expect(() =>
+      loadConfig(
+        {
+          NODE_ENV: 'production',
+          DATABASE_URL_FILE: '/run/secrets/database_url',
+          ...PROD_FILES,
+          PUBLIC_BASE_URL: 'http://buscore.example.test',
+        },
+        read,
+      ),
+    ).toThrow(/must be https/);
   });
 
   it('production refuses a plain DATABASE_URL; development accepts it', () => {

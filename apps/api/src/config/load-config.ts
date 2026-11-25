@@ -38,7 +38,10 @@ function enabledProviders(env: Env): ProviderId[] {
   return [...routed];
 }
 
-/** Production never starts without its secrets, and never takes the database URL from a plain env var. */
+/**
+ * Production never starts without its secrets or over plain http, and never takes the database URL
+ * from a plain env var.
+ */
 function assertProductionSecrets(env: Env, secrets: Secrets): void {
   if (env.NODE_ENV !== 'production') return;
   const problems: string[] = [];
@@ -47,7 +50,9 @@ function assertProductionSecrets(env: Env, secrets: Secrets): void {
   if (!secrets.jwtPrivateKeyPem) problems.push('JWT_PRIVATE_KEY_FILE is required');
   if (!secrets.internalToken) problems.push('INTERNAL_TOKEN_FILE is required (tusd hooks, workers)');
   if (!secrets.downloadLinkSecret) problems.push('DOWNLOAD_LINK_SECRET_FILE is required (APK download links)');
-  if (problems.length > 0) throw new ConfigError(`Missing production secrets:\n- ${problems.join('\n- ')}`);
+  // Session cookies are `Secure` only for an https base URL; production is always behind the tunnel.
+  if (!env.PUBLIC_BASE_URL.startsWith('https://')) problems.push('PUBLIC_BASE_URL must be https:// in production');
+  if (problems.length > 0) throw new ConfigError(`Invalid production configuration:\n- ${problems.join('\n- ')}`);
 }
 
 export interface LoadedConfig {
