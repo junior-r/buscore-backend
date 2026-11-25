@@ -1,0 +1,12 @@
+# Cloudflare Tunnel ingress (free plan). The tunnel token comes from the cloudflared_token secret.
+# Cloudflare's free plan limits request bodies to 100 MB: tus chunks stay at 8-16 MB.
+ingress:
+  - hostname: buscore.juniorz.dev
+    path: ^/api/
+    service: http://api:3000
+  - hostname: buscore.juniorz.dev
+    path: ^/files/
+    service: http://tusd:8080
+  - hostname: buscore.juniorz.dev
+    service: http://web:3000
+  - service: http_status:404

@@ -1,0 +1,190 @@
+# Production stack on the owner's host. No published ports: Cloudflare Tunnel is the only ingress.
+#   cp deploy/.env.example deploy/.env      # non-secret settings
+#   create deploy/secrets/*.txt             # see deploy/secrets/README.md
+#   docker compose -f deploy/compose.yml up -d --build
+# Co-located Avra (D-1 open): add -f deploy/compose.avra-shared.yml.
+name: buscore
+
+x-hardened: &hardened
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: [/tmp]
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17@sha256:b513c48566e4777cd3370451400000c78eda6a08131d68f4c31d4a76f27bd8fd
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      POSTGRES_DB: buscore
+      POSTGRES_USER: buscore
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets: [postgres_password]
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U buscore -d buscore"]
+      interval: 10s
+      retries: 10
+
+  valkey:
+    <<: *hardened
+    image: valkey/valkey:8-alpine@sha256:9971099af41c36e887aabdfe22b80c0fe45df949163dfc9cb434febc57cfc3fc
+    command: ["valkey-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes: [valkey_data:/data]
+    networks: [internal]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 10s
+      retries: 10
+
+  api:
+    <<: *hardened
+    build: { context: .., dockerfile: apps/api/Dockerfile }
+    user: "1000:1000"
+    env_file: [.env]
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      DATABASE_URL_FILE: /run/secrets/database_url
+      INTERNAL_TOKEN_FILE: /run/secrets/internal_token
+      AVRA_UPLOAD_TOKEN_FILE: /run/secrets/avra_upload_token
+      AVRA_LIVE_TOKEN_FILE: /run/secrets/avra_live_token
+      OPENROUTER_API_KEY_FILE: /run/secrets/openrouter_api_key
+      JWT_PRIVATE_KEY_FILE: /run/secrets/jwt_private_key
+      MEDIA_DIR: /data/media
+      APK_DIR: /data/apks
+      TTS_DIR: /data/tts
+      DOWNLOAD_LINK_SECRET_FILE: /run/secrets/download_link_secret
+    secrets: [database_url, internal_token, avra_upload_token, avra_live_token, openrouter_api_key, jwt_private_key, download_link_secret]
+    # Reads the prepared audio to upload it to Avra (never writes media); stores uploaded APKs.
+    volumes: [media:/data/media:ro, apks:/data/apks, tts:/data/tts]
+    depends_on:
+      postgres: { condition: service_healthy }
+      valkey: { condition: service_healthy }
+    # edge: Cloudflare ingress + egress to OpenRouter / remote Avra.
+    networks: [edge, internal, llm]
+
+  tusd:
+    <<: *hardened
+    image: tusproject/tusd:v2.10.1@sha256:7b1c552a8b42f4b36cb01f2a3bd49f82ab078b2eefd191459e716141dd50376c
+    user: "1000:1000"
+    # tusd cannot add headers to its hook calls, so the internal token goes in the hook URL; it is
+    # read from the Docker secret at start (never in this file or the image). The hook route lives
+    # outside /api, so the tunnel never exposes it.
+    entrypoint: ["sh", "-c"]
+    command:
+      - >-
+        exec tusd -upload-dir=/data/uploads -base-path=/files/ -behind-proxy -disable-download
+        -max-size=4294967296 -hooks-enabled-events=pre-create,post-finish,post-terminate
+        -hooks-http="http://api:3000/internal/hooks/tusd?token=$$(cat /run/secrets/internal_token)"
+    secrets: [internal_token]
+    volumes: [uploads:/data/uploads]
+    networks: [edge, internal]
+
+  media-worker:
+    <<: *hardened
+    build: { context: ../workers, dockerfile: media-worker/Dockerfile }
+    secrets: [internal_token]
+    environment:
+      INTERNAL_TOKEN_FILE: /run/secrets/internal_token
+      UPLOAD_DIR: /data/uploads
+      MEDIA_DIR: /data/media
+      APK_DIR: /data/apks
+    volumes: [uploads:/data/uploads:ro, media:/data/media, apks:/data/apks:ro]
+    networks: [internal]
+
+  ml-worker:
+    <<: *hardened
+    build: { context: ../workers/ml-worker }
+    environment:
+      CUDA_VISIBLE_DEVICES: ""   # GPU belongs to Avra; the worker refuses to start otherwise.
+      TORCH_THREADS: "8"
+      INTERNAL_TOKEN_FILE: /run/secrets/internal_token
+      HF_HUB_OFFLINE: "1"        # models are pre-fetched by the ml-models profile
+      RERANKER_ENABLED: ${RERANKER_ENABLED:-false}   # bge-reranker-v2-m3 on CPU (~2 GB RAM)
+    secrets: [internal_token]
+    volumes: [ml_models:/models:ro]
+    cpus: 8
+    mem_limit: 6g
+    networks: [internal]
+
+  # One-shot model download (needs egress): docker compose --profile setup run --rm ml-models
+  ml-models:
+    profiles: [setup]
+    build: { context: ../workers/ml-worker }
+    # Embeddings + reranker (Hugging Face cache) and the Piper voice (CC0) into the models volume.
+    entrypoint: ["sh", "-c"]
+    command:
+      - >-
+        /app/.venv/bin/python -c "from sentence_transformers import SentenceTransformer as S, CrossEncoder as C; S('BAAI/bge-m3', device='cpu'); C('BAAI/bge-reranker-v2-m3', device='cpu')"
+        && /app/.venv/bin/python -m piper.download_voices --download-dir /models/piper es_ES-davefx-medium
+    environment: { CUDA_VISIBLE_DEVICES: "" }
+    volumes: [ml_models:/models]
+    networks: [edge]
+
+  llm-cli-bridge:
+    <<: *hardened
+    build: { context: ../workers, dockerfile: llm-cli-bridge/Dockerfile }
+    environment:
+      CLAUDE_CLI_AUTH_MODE: subscription
+      INTERNAL_TOKEN_FILE: /run/secrets/internal_token
+      CLAUDE_CODE_OAUTH_TOKEN_FILE: /run/secrets/claude_oauth_token
+    secrets: [internal_token, claude_oauth_token]
+    tmpfs: [/tmp, /home/node]
+    pids_limit: 128
+    mem_limit: 2g
+    # llm: reachable only by api. llm-egress: outbound to Anthropic for the subscription CLI.
+    networks: [llm, llm-egress]
+
+  web:
+    <<: *hardened
+    image: ${BUSCORE_WEB_IMAGE:-buscore-web:local}   # built in the buscore-web repo
+    user: "1000:1000"
+    environment:
+      BACKEND_INTERNAL_URL: http://api:3000
+    networks: [edge]
+
+  cloudflared:
+    <<: *hardened
+    image: cloudflare/cloudflared:2026.11.1@sha256:e613aadbc2d9511785d2e67a86b0c8ac18dd63a3f9af0d06faf04cbfdcb35f2d
+    command: ["tunnel", "--no-autoupdate", "--config", "/etc/cloudflared/config.yml", "run"]
+    environment:
+      TUNNEL_TOKEN_FILE: /run/secrets/cloudflared_token
+    secrets: [cloudflared_token]
+    volumes: [./cloudflared/config.yml:/etc/cloudflared/config.yml:ro]
+    networks: [edge]
+
+networks:
+  edge: {}
+  internal: { internal: true }
+  llm: { internal: true }
+  llm-egress: {}
+
+volumes:
+  pg_data:
+  valkey_data:
+  uploads:
+  media:
+  apks:
+  tts:
+  ml_models:
+
+secrets:
+  postgres_password: { file: ./secrets/postgres_password.txt }
+  database_url: { file: ./secrets/database_url.txt }
+  internal_token: { file: ./secrets/internal_token.txt }
+  avra_upload_token: { file: ./secrets/avra_upload_token.txt }
+  avra_live_token: { file: ./secrets/avra_live_token.txt }
+  openrouter_api_key: { file: ./secrets/openrouter_api_key.txt }
+  jwt_private_key: { file: ./secrets/jwt_private_key.pem }
+  download_link_secret: { file: ./secrets/download_link_secret.txt }
+  claude_oauth_token: { file: ./secrets/claude_oauth_token.txt }
+  cloudflared_token: { file: ./secrets/cloudflared_token.txt }

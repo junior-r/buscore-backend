@@ -1,0 +1,60 @@
+# GitHub Actions: free minutes only; no paid services or secrets needed.
+name: ci
+on: [push, pull_request]
+permissions: { contents: read }
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        # Same image as deploy/compose.dev.yml. Throwaway CI credentials, not a secret.
+        image: pgvector/pgvector:pg17@sha256:b513c48566e4777cd3370451400000c78eda6a08131d68f4c31d4a76f27bd8fd
+        env: { POSTGRES_USER: buscore, POSTGRES_PASSWORD: buscore-ci, POSTGRES_DB: buscore }
+        ports: ["5433:5432"]
+        options: --health-cmd "pg_isready -U buscore" --health-interval 5s --health-retries 10
+      valkey:
+        image: valkey/valkey:8-alpine@sha256:9971099af41c36e887aabdfe22b80c0fe45df949163dfc9cb434febc57cfc3fc
+        ports: ["6380:6379"]
+        options: --health-cmd "valkey-cli ping" --health-interval 5s --health-retries 10
+    env:
+      TEST_DATABASE_ADMIN_URL: postgresql://buscore:buscore-ci@127.0.0.1:5433/postgres
+      TEST_VALKEY_URL: redis://127.0.0.1:6380
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - name: Integration tests (Postgres + Valkey, migrations from scratch, fake Avra)
+        run: pnpm --filter @buscore/api test:int
+      - name: Contract drift
+        run: pnpm contracts:generate && git diff --exit-code contracts/
+
+  go-workers:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: workers } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: workers/go.mod }
+      - name: ffmpeg for media-worker tests
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: test -z "$(gofmt -l .)"
+      - run: go vet ./... && go test ./...
+
+  ml-worker:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: workers/ml-worker } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --frozen && uv run ruff check . && uv run pytest -q
+
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose -f deploy/compose.dev.yml config -q
+      - run: cp deploy/.env.example deploy/.env && docker compose -f deploy/compose.yml config -q

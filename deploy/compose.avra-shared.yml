@@ -1,0 +1,14 @@
+# Optional overlay when Avra runs on the same host (D-1 open). The api joins Avra's network and
+# calls it directly instead of through the public tunnel:
+#   docker network create ai-shared   # once; attach Avra's api and tusd to it
+#   docker compose -f deploy/compose.yml -f deploy/compose.avra-shared.yml up -d
+services:
+  api:
+    environment:
+      AVRA_BASE_URL: http://avra-api:3000
+      AVRA_TUS_URL: http://avra-tusd:8080/files/
+    networks: [edge, internal, llm, ai-shared]
+
+networks:
+  ai-shared:
+    external: true

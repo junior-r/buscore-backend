@@ -1,0 +1,76 @@
+# Local development, ports bound to 127.0.0.1. Use scripts/dev/up.sh (it creates .dev/ first).
+# The API runs on the host (:3010). The ml-worker is opt-in: --profile workers.
+name: buscore-dev
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17@sha256:b513c48566e4777cd3370451400000c78eda6a08131d68f4c31d4a76f27bd8fd
+    environment:
+      POSTGRES_DB: buscore
+      POSTGRES_USER: buscore
+      # Dev-only local password; never reuse in production (production uses a Docker secret).
+      POSTGRES_PASSWORD: buscore-dev
+    ports: ["127.0.0.1:5433:5432"]
+    volumes:
+      - pg_dev:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U buscore -d buscore"]
+      interval: 5s
+      retries: 10
+
+  valkey:
+    image: valkey/valkey:8-alpine@sha256:9971099af41c36e887aabdfe22b80c0fe45df949163dfc9cb434febc57cfc3fc
+    command: ["valkey-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    ports: ["127.0.0.1:6380:6379"]
+    volumes: [valkey_dev:/data]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      retries: 10
+
+  # Resumable uploads for local QA. Host networking: the hooks must reach the API running on the
+  # host, and host firewalls (ufw) usually block docker-bridge -> host traffic. Bound to
+  # 127.0.0.1:8085 only (8080 is Avra's tusd on the owner's host). Files live in backend/.dev/data
+  # (git-ignored), shared with the media-worker and the host API.
+  tusd:
+    image: tusproject/tusd:v2.10.1@sha256:7b1c552a8b42f4b36cb01f2a3bd49f82ab078b2eefd191459e716141dd50376c
+    user: "1000:1000"
+    network_mode: host
+    entrypoint: ["sh", "-c"]
+    command:
+      - >-
+        exec tusd -host=127.0.0.1 -port=8085 -upload-dir=/data/uploads -base-path=/files/ -behind-proxy
+        -disable-download -max-size=4294967296 -hooks-enabled-events=pre-create,post-finish,post-terminate
+        -hooks-http="http://127.0.0.1:${API_PORT:-3010}/internal/hooks/tusd?token=$$(cat /run/secrets/internal_token)"
+    secrets: [internal_token]
+    volumes: [../.dev/data/uploads:/data/uploads]
+
+  media-worker:
+    build: { context: ../workers, dockerfile: media-worker/Dockerfile }
+    user: "1000:1000"
+    environment:
+      INTERNAL_TOKEN_FILE: /run/secrets/internal_token
+      UPLOAD_DIR: /data/uploads
+      MEDIA_DIR: /data/media
+      APK_DIR: /data/apks
+    secrets: [internal_token]
+    ports: ["127.0.0.1:8081:8080"]
+    volumes: [../.dev/data/uploads:/data/uploads:ro, ../.dev/data/media:/data/media, ../.dev/data/apks:/data/apks:ro]
+
+  ml-worker:
+    profiles: [workers]
+    build: { context: ../workers/ml-worker }
+    environment:
+      CUDA_VISIBLE_DEVICES: ""
+    ports: ["127.0.0.1:8001:8000"]
+    volumes: [ml_models_dev:/models]
+
+volumes:
+  pg_dev:
+  valkey_dev:
+  ml_models_dev:
+
+secrets:
+  # Dev-only random token, created by scripts/dev/up.sh.
+  internal_token: { file: ../.dev/internal_token }
