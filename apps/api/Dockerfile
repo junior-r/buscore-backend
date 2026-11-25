@@ -1,5 +1,5 @@
 # Build context: backend repo root (docker compose sets it).
-FROM node:24-bookworm-slim AS base
+FROM node:24-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS base
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH
 RUN corepack enable
 WORKDIR /repo
@@ -18,7 +18,7 @@ RUN pnpm install --frozen-lockfile --prod --filter @buscore/api --ignore-scripts
 # Production deps without install scripts; rebuild only what needs native code / engines.
 RUN pnpm --filter @buscore/api rebuild argon2 @prisma/engines prisma
 
-FROM node:24-bookworm-slim
+FROM node:24-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530
 ENV NODE_ENV=production
 # Same layout as the workspace: pnpm's node_modules are relative symlinks into /repo/node_modules.
 WORKDIR /repo/apps/api

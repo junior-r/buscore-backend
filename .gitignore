@@ -20,3 +20,15 @@ apps/api/src/generated/
 # Local dev state (dev JWT key, QA credentials, logs, pids): scripts/dev-up.sh
 .dev/
 eval/reports/knowledge-*.md
+# Defensive: key material and local artefacts never belong in git (secrets live in deploy/secrets/)
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore
+**/.models/
+.playwright-cli/
+test-results/
+playwright-report/
+# Local database dumps (deploy/compose.yml backup service)
+deploy/backups/

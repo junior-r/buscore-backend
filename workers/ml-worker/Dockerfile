@@ -1,5 +1,5 @@
-FROM python:3.12-slim
-COPY --from=ghcr.io/astral-sh/uv:0.13 /uv /usr/local/bin/uv
+FROM python:3.12-slim@sha256:191083cdf6c7bda8c76158983163ead5d5cf7b77cf3033e805bb0f5296f51b4b
+COPY --from=ghcr.io/astral-sh/uv:0.13@sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy \
     CUDA_VISIBLE_DEVICES="" \
     HF_HOME=/models

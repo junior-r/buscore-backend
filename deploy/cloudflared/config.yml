@@ -1,4 +1,6 @@
 # Cloudflare Tunnel ingress (free plan). The tunnel token comes from the cloudflared_token secret.
+# A tunnel created in the dashboard is remotely managed: its Public Hostnames win over this file.
+# Keep them identical (docs/production-checklist.md §4). Never route /internal/* or a worker.
 # Cloudflare's free plan limits request bodies to 100 MB: tus chunks stay at 8-16 MB.
 ingress:
   - hostname: buscore.juniorz.dev

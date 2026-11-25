@@ -1,6 +1,9 @@
 # GitHub Actions: free minutes only; no paid services or secrets needed.
 name: ci
-on: [push, pull_request]
+on:
+  push: { branches: [main] }
+  pull_request:
+concurrency: { group: "ci-${{ github.ref }}", cancel-in-progress: true }
 permissions: { contents: read }
 
 jobs:
@@ -21,9 +24,9 @@ jobs:
       TEST_DATABASE_ADMIN_URL: postgresql://buscore:buscore-ci@127.0.0.1:5433/postgres
       TEST_VALKEY_URL: redis://127.0.0.1:6380
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version-file: .nvmrc, cache: pnpm }
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
@@ -36,8 +39,8 @@ jobs:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: workers } }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with: { go-version-file: workers/go.mod }
       - name: ffmpeg for media-worker tests
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
@@ -48,13 +51,39 @@ jobs:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: workers/ml-worker } }
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
       - run: uv sync --frozen && uv run ruff check . && uv run pytest -q
 
   compose:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - run: docker compose -f deploy/compose.dev.yml config -q
       - run: cp deploy/.env.example deploy/.env && docker compose -f deploy/compose.yml config -q
+      - name: Preflight keeps the free-first .env.example (placeholder secrets, never real ones)
+        run: |
+          chmod 700 deploy/secrets && mkdir -m 700 deploy/backups
+          for f in postgres_password database_url internal_token avra_upload_token avra_live_token \
+            openrouter_api_key download_link_secret claude_oauth_token cloudflared_token; do
+            echo placeholder > deploy/secrets/$f.txt; done
+          echo placeholder > deploy/secrets/jwt_private_key.pem
+          chmod 600 deploy/secrets/*.txt deploy/secrets/*.pem
+          scripts/deploy/preflight.sh
+
+  images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Build every production image (digest-pinned bases)
+        run: |
+          cp deploy/.env.example deploy/.env
+          docker compose -f deploy/compose.yml build api media-worker ml-worker llm-cli-bridge
+
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { fetch-depth: 0 }
+      - name: gitleaks (MIT) over the full history
+        run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f git /repo --redact --no-banner
