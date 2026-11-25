@@ -40,8 +40,9 @@ Tools: Node 24 LTS, pnpm 11, Go 1.26+, uv, Docker. All free.
 
 ## Production (first deploy)
 
+Follow `docs/production-checklist.md` (secrets, `.env`, Cloudflare Tunnel steps for the owner,
+Avra, backups). Always run the preflight first:
+
 ```bash
-openssl genpkey -algorithm ed25519 -out deploy/secrets/jwt_private_key.pem && chmod 600 deploy/secrets/jwt_private_key.pem
-docker compose -f deploy/compose.yml run --rm api node_modules/.bin/prisma migrate deploy
-docker compose -f deploy/compose.yml run --rm -it -e OWNER_EMAIL=you@example.com api node dist/scripts/bootstrap-owner.js
+scripts/deploy/preflight.sh
 ```

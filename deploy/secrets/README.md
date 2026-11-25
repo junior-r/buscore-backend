@@ -16,7 +16,10 @@ One file per secret, mounted as Docker secrets. Everything here except this READ
 | `claude_oauth_token.txt` | Subscription OAuth token | `claude setup-token` on the owner's machine. **Never** an `ANTHROPIC_API_KEY` (D-22). Keep extra usage disabled in the Claude account. |
 | `cloudflared_token.txt` | Tunnel token | Cloudflare Zero Trust → Tunnels (free plan) |
 
-Permissions: `chmod 600 deploy/secrets/*.txt deploy/secrets/*.pem`. The containers run as uid 1000.
+Permissions: `chmod 700 deploy/secrets && chmod 600 deploy/secrets/*.txt deploy/secrets/*.pem`. The
+containers that read secrets run as uid 1000 (the files' owner). `scripts/deploy/preflight.sh`
+checks presence and modes without reading values. Full first-deploy list:
+`docs/production-checklist.md`.
 
 The owner account is not a secret file: create it once with the bootstrap command in the
 backend README (password from a hidden prompt or `OWNER_PASSWORD_FILE`, never argv or env).
