@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "description": "Golden set for grounding (deterministic) and for search/concepts on the dev demo lecture. Labelled by hand; extend with real lectures (PROJECT_PROPOSAL §5.8).",
+  "lecture": {
+    "title": "Demo: fases del VRM y MOSFETs",
+    "segments": [
+      "Buenas, hoy seguimos con el regulador de voltaje de la CPU, el famoso VRM.",
+      "Cada fase tiene dos MOSFET: el del lado alto y el del lado bajo.",
+      "El controlador PWM decide cuánto tiempo conduce cada MOSFET.",
+      "Cuando el lado alto conmuta, la corriente carga la bobina de salida.",
+      "Ojo con el tiempo muerto: ahí conduce el díodo de cuerpo del lado bajo.",
+      "Si medimos en el nodo de conmutación vamos a ver una onda cuadrada.",
+      "En la salida, después de la bobina y los capacitores, tenemos el VCORE.",
+      "En esta placa el VCORE ronda 1.2 voltios en reposo.",
+      "Un MOSFET en corto del lado alto pone doce voltios directo en la CPU.",
+      "Por eso siempre medimos resistencia a tierra antes de energizar.",
+      "Si la línea de doce voltios da menos de diez ohmios, sospechen del MOSFET.",
+      "La próxima clase vemos la secuencia de encendido y la señal PWRGOOD."
+    ]
+  },
+  "grounding": [
+    { "id": "exact", "segmentFrom": 1, "segmentTo": 1, "quote": "Cada fase tiene dos MOSFET", "grounded": true },
+    { "id": "stray-quotes", "segmentFrom": 1, "segmentTo": 1, "quote": "\"Cada fase tiene dos MOSFET: el del lado alto\"", "grounded": true },
+    { "id": "guillemets", "segmentFrom": 3, "segmentTo": 3, "quote": "«la corriente carga la bobina de salida»", "grounded": true },
+    { "id": "no-accents", "segmentFrom": 4, "segmentTo": 4, "quote": "ahi conduce el diodo de cuerpo", "grounded": true },
+    { "id": "off-by-one", "segmentFrom": 5, "segmentTo": 5, "quote": "después de la bobina y los capacitores", "grounded": true },
+    { "id": "two-segments", "segmentFrom": 6, "segmentTo": 7, "quote": "tenemos el VCORE. En esta placa el VCORE ronda 1.2 voltios", "grounded": true },
+    { "id": "plural-typo", "segmentFrom": 2, "segmentTo": 2, "quote": "el controlador PWM decide cuanto tiempo conducen", "grounded": true },
+    { "id": "case", "segmentFrom": 11, "segmentTo": 11, "quote": "LA SEÑAL PWRGOOD", "grounded": true },
+    { "id": "invented", "segmentFrom": 1, "segmentTo": 1, "quote": "el VRM usa ocho fases con drivers integrados", "grounded": false },
+    { "id": "changed-number-word", "segmentFrom": 8, "segmentTo": 8, "quote": "pone cinco voltios directo en la CPU", "grounded": false },
+    { "id": "changed-digit", "segmentFrom": 7, "segmentTo": 7, "quote": "el VCORE ronda 1.5 voltios en reposo", "grounded": false },
+    { "id": "changed-ohms", "segmentFrom": 10, "segmentTo": 10, "quote": "da menos de cien ohmios, sospechen del MOSFET", "grounded": false },
+    { "id": "wrong-place", "segmentFrom": 0, "segmentTo": 0, "quote": "medimos resistencia a tierra antes de energizar", "grounded": false },
+    { "id": "too-short", "segmentFrom": 1, "segmentTo": 1, "quote": "cada fase", "grounded": false },
+    { "id": "whole-lecture-range", "segmentFrom": 0, "segmentTo": 11, "quote": "el controlador PWM decide cuánto tiempo", "grounded": false, "note": "a 12-segment citation is not precise evidence" },
+    { "id": "out-of-range", "segmentFrom": 40, "segmentTo": 41, "quote": "Cada fase tiene dos MOSFET", "grounded": false }
+  ],
+  "search": [
+    { "query": "fase del VRM", "segment": 1 },
+    { "query": "díodo de cuerpo tiempo muerto", "segment": 4 },
+    { "query": "uno punto dos voltios", "segment": 7 },
+    { "query": "1,2 V en reposo", "segment": 7 },
+    { "query": "resistencia a tierra antes de energizar", "segment": 9 },
+    { "query": "shorted high side MOSFET puts twelve volts on the CPU", "segment": 8, "note": "English question, Spanish lecture: semantic branch" },
+    { "query": "output inductor current", "segment": 3, "note": "English synonym of bobina" },
+    { "query": "onda cuadrada en el nodo de conmutación", "segment": 5 },
+    { "query": "PWRGOOD", "segment": 11 },
+    { "query": "who decides how long each MOSFET conducts", "segment": 2 }
+  ],
+  "concepts": {
+    "minShownGrounded": 0.9,
+    "expected": [
+      ["VRM", "voltage regulator module", "regulador de voltaje"],
+      ["VRM phase", "fase", "fase del VRM"],
+      ["High-side MOSFET", "MOSFET del lado alto"],
+      ["Low-side MOSFET", "MOSFET del lado bajo"],
+      ["PWM controller", "controlador PWM"],
+      ["Dead time", "tiempo muerto"],
+      ["VCORE", "Vcore"],
+      ["Output inductor", "bobina de salida", "inductor"]
+    ]
+  }
+}

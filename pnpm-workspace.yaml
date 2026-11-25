@@ -1,0 +1,15 @@
+packages:
+  - apps/*
+
+# Only these dependencies may run install scripts. @scarf/scarf is install telemetry: denied.
+# argon2: native binding (prebuilt binary check). Prisma: downloads the schema engine for migrations.
+allowBuilds:
+  '@scarf/scarf': false
+  '@swc/core': true
+  argon2: true
+  '@prisma/engines': true
+  prisma: true
+  # esbuild: optional peer pulled via vite; its postinstall only re-checks the binary. Not needed.
+  esbuild: false
+  # msgpackr-extract: optional native speed-up for bullmq; the pure-JS fallback is enough.
+  msgpackr-extract: false
