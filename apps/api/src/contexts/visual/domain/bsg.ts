@@ -1,0 +1,91 @@
+import { z } from 'zod';
+
+/**
+ * BusCore Schematic Graph v1 (PROJECT_PROPOSAL §5.4): the source of truth for diagrams. LLMs
+ * produce it; deterministic renderers turn it into Mermaid, Graphviz DOT and WaveDrom. Optional
+ * values are nullable (strict JSON Schema requires every property).
+ */
+export const SCHEMATIC_KINDS = ['BLOCK', 'POWER_TREE', 'POWER_SEQUENCE', 'SIGNAL_FLOW', 'STAGE_TOPOLOGY'] as const;
+export type SchematicKind = (typeof SCHEMATIC_KINDS)[number];
+
+export const NODE_TYPES = ['RAIL', 'IC', 'STAGE', 'COMPONENT', 'SIGNAL', 'CONNECTOR', 'BLOCK'] as const;
+export const EDGE_TYPES = ['POWERS', 'SIGNAL', 'ENABLES', 'FEEDS', 'PART_OF'] as const;
+export const SEQUENCE_EVENTS = ['RISES', 'FALLS', 'ASSERTS', 'DEASSERTS', 'PULSES_LOW', 'PULSES_HIGH'] as const;
+
+/** Cognitive-load rule (§5.4): bigger graphs are split, not drawn. */
+export const MAX_NODES = 40;
+const ID = /^[a-z][a-z0-9_]{0,31}$/;
+
+export const bsgSchema = z
+  .object({
+    schema: z.literal('bsg.v1'),
+    kind: z.enum(SCHEMATIC_KINDS),
+    title: z.string().min(1).max(200),
+    nodes: z
+      .array(
+        z.object({
+          id: z.string().regex(ID).describe('lower_snake_case, unique'),
+          label: z.string().min(1).max(60),
+          type: z.enum(NODE_TYPES),
+          level: z.number().int().min(0).max(3).describe('0 = top level; deeper levels are details'),
+          voltage: z.string().max(20).nullable().describe('e.g. "1.2 V", "5 V"'),
+          conceptName: z.string().max(160).nullable().describe('Name of a concept from the list, when the node is one'),
+        }),
+      )
+      .min(1)
+      .max(MAX_NODES),
+    edges: z
+      .array(
+        z.object({
+          from: z.string().regex(ID),
+          to: z.string().regex(ID),
+          type: z.enum(EDGE_TYPES),
+          label: z.string().max(60).nullable(),
+        }),
+      )
+      .max(80),
+    sequence: z
+      .array(
+        z.object({
+          order: z.number().int().min(1),
+          signal: z.string().min(1).max(40),
+          event: z.enum(SEQUENCE_EVENTS),
+          after: z.string().max(40).nullable(),
+        }),
+      )
+      .max(30)
+      .describe('Power sequence steps (POWER_SEQUENCE only; empty otherwise)'),
+    sources: z.array(z.object({ segmentFrom: z.number().int().min(0), segmentTo: z.number().int().min(0) })).max(10),
+  })
+  .meta({ title: 'bsg.v1' });
+
+export type Bsg = z.infer<typeof bsgSchema>;
+
+/**
+ * Structural rules Zod cannot express per field (§5.4 validation rules). Returns human-readable
+ * problems; an LLM answer with problems goes back for one repair through the gateway.
+ */
+export function bsgProblems(g: Bsg): string[] {
+  const problems: string[] = [];
+  const ids = new Set<string>();
+  for (const n of g.nodes) {
+    if (ids.has(n.id)) problems.push(`duplicate node id "${n.id}"`);
+    ids.add(n.id);
+  }
+  g.edges.forEach((e, i) => {
+    if (!ids.has(e.from)) problems.push(`edges[${i}].from "${e.from}" is not a node`);
+    if (!ids.has(e.to)) problems.push(`edges[${i}].to "${e.to}" is not a node`);
+    if (e.from === e.to) problems.push(`edges[${i}] is a self-loop`);
+  });
+  for (let i = 1; i < g.sequence.length; i += 1) {
+    if (g.sequence[i]!.order <= g.sequence[i - 1]!.order) problems.push(`sequence[${i}].order must be greater than the previous step`);
+  }
+  if (g.kind === 'POWER_SEQUENCE' && g.sequence.length < 2) problems.push('a POWER_SEQUENCE needs at least 2 sequence steps');
+  if (g.kind !== 'POWER_SEQUENCE' && g.edges.length === 0 && g.nodes.length > 1) problems.push('nodes are not connected');
+  return problems;
+}
+
+/** BSG schema with the structural rules as refinements (used as the gateway's output schema). */
+export const validBsgSchema = bsgSchema.superRefine((g, ctx) => {
+  for (const message of bsgProblems(g)) ctx.addIssue({ code: 'custom', message });
+});

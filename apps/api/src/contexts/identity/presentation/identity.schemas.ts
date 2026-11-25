@@ -1,0 +1,119 @@
+import { createZodDto } from 'nestjs-zod';
+import { z } from 'zod';
+import { GRANT_LEVELS, GRANT_SCOPES } from '../domain/access-grant';
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '../domain/password-policy';
+import { PERMISSIONS } from '../domain/permission';
+import { ROLE_KEYS } from '../domain/role';
+
+const email = z.email().max(254);
+const displayName = z.string().trim().min(1).max(120);
+
+export const signInSchema = z
+  .object({
+    email,
+    // Not the creation policy: sign-in must not reveal it. Upper bound limits hashing cost.
+    password: z.string().min(1).max(1024),
+    client: z.enum(['web', 'mobile']).default('web').describe('web: HttpOnly cookies + CSRF; mobile: tokens in the body'),
+    deviceLabel: z.string().trim().min(1).max(120).optional().describe('Shown in session lists, e.g. "Pixel 8"'),
+  })
+  .meta({ id: 'SignInRequest' });
+export class SignInDto extends createZodDto(signInSchema) {}
+
+export const refreshSchema = z
+  .object({
+    refreshToken: z
+      .string()
+      .min(1)
+      .max(256)
+      .optional()
+      .describe('Mobile only. The web app sends the HttpOnly cookie and X-CSRF-Token instead.'),
+  })
+  // The web app may POST with no body at all (Express then leaves it undefined).
+  .default({})
+  .meta({ id: 'RefreshRequest' });
+export class RefreshDto extends createZodDto(refreshSchema) {}
+
+export const sessionSchema = z
+  .object({
+    accessTokenExpiresAt: z.iso.datetime(),
+    refreshTokenExpiresAt: z.iso.datetime(),
+    accessToken: z.string().optional().describe('Mobile only'),
+    refreshToken: z.string().optional().describe('Mobile only. Rotated on every refresh; store encrypted.'),
+  })
+  .meta({ id: 'Session' });
+export class SessionDto extends createZodDto(sessionSchema) {}
+
+export const acceptInviteSchema = z
+  .object({
+    displayName,
+    password: z.string().min(PASSWORD_MIN_LENGTH).max(PASSWORD_MAX_LENGTH),
+  })
+  .meta({ id: 'AcceptInviteRequest' });
+export class AcceptInviteDto extends createZodDto(acceptInviteSchema) {}
+
+export const acceptedInviteSchema = z.object({ userId: z.uuid(), email: z.string() }).meta({ id: 'AcceptedInvite' });
+export class AcceptedInviteDto extends createZodDto(acceptedInviteSchema) {}
+
+const grantInputSchema = z
+  .object({
+    scopeType: z.enum(GRANT_SCOPES),
+    categoryId: z.uuid().nullable().default(null).describe('Required for CATEGORY, null for ALL'),
+    level: z.enum(GRANT_LEVELS),
+    expiresAt: z.iso.datetime().nullable().default(null),
+  })
+  .meta({ id: 'AccessGrantInput' });
+
+const grantSchema = z
+  .object({
+    scopeType: z.enum(GRANT_SCOPES),
+    categoryId: z.uuid().nullable(),
+    level: z.enum(GRANT_LEVELS),
+    expiresAt: z.iso.datetime().nullable(),
+  })
+  .meta({ id: 'AccessGrant' });
+
+export const createInviteSchema = z
+  .object({
+    email,
+    roleKey: z.enum(ROLE_KEYS).exclude(['OWNER']),
+    grants: z.array(grantInputSchema).max(50).default([]),
+  })
+  .meta({ id: 'CreateInviteRequest' });
+export class CreateInviteDto extends createZodDto(createInviteSchema) {}
+
+export const createdInviteSchema = z
+  .object({
+    inviteId: z.uuid(),
+    email: z.string(),
+    roleKey: z.enum(ROLE_KEYS),
+    expiresAt: z.iso.datetime(),
+    acceptUrl: z.url().describe('Single-use link. Shown once; send it to the invitee yourself.'),
+  })
+  .meta({ id: 'CreatedInvite' });
+export class CreatedInviteDto extends createZodDto(createdInviteSchema) {}
+
+export const replaceGrantsSchema = z
+  .object({ grants: z.array(grantInputSchema).max(50) })
+  .meta({ id: 'ReplaceGrantsRequest' });
+export class ReplaceGrantsDto extends createZodDto(replaceGrantsSchema) {}
+
+export const grantsSchema = z.object({ grants: z.array(grantSchema) }).meta({ id: 'AccessGrants' });
+export class GrantsDto extends createZodDto(grantsSchema) {}
+
+export const currentUserSchema = z
+  .object({
+    id: z.uuid(),
+    email: z.string(),
+    displayName: z.string(),
+    roles: z.array(z.enum(ROLE_KEYS)),
+    permissions: z.array(z.enum(PERMISSIONS)),
+    grants: z.array(grantSchema).describe('Active grants. Empty for OWNER/ADMIN: their permissions apply everywhere.'),
+  })
+  .meta({ id: 'CurrentUser' });
+export class CurrentUserDto extends createZodDto(currentUserSchema) {}
+
+export const userIdParamSchema = z.object({ userId: z.uuid() });
+export class UserIdParamDto extends createZodDto(userIdParamSchema) {}
+
+export const inviteTokenParamSchema = z.object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/) });
+export class InviteTokenParamDto extends createZodDto(inviteTokenParamSchema) {}

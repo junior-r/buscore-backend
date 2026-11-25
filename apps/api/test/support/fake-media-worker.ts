@@ -1,0 +1,59 @@
+import { randomBytes } from 'node:crypto';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { join } from 'node:path';
+
+/**
+ * Stand-in for the Go media-worker's POST /v1/prepare (the real one is tested in Go with ffmpeg).
+ * Writes a fake transcription file of `transcriptionBytes` into the media dir.
+ */
+export class FakeMediaWorker {
+  baseUrl = '';
+  calls = 0;
+  down = false;
+  readonly invalid = new Set<string>();
+  private server?: Server;
+
+  constructor(
+    private readonly mediaDir: string,
+    private readonly token: string,
+    private readonly transcriptionBytes = 2_500_000,
+  ) {}
+
+  async start(): Promise<void> {
+    this.server = createServer((req, res) => {
+      const parts: Buffer[] = [];
+      req.on('data', (c: Buffer) => parts.push(c));
+      req.on('end', () => {
+        this.calls += 1;
+        const json = (status: number, body: unknown) => {
+          res.writeHead(status, { 'content-type': 'application/json' });
+          res.end(JSON.stringify(body));
+        };
+        if (this.down) return json(503, { title: 'down' });
+        if (req.headers['x-internal-token'] !== this.token) return json(401, { title: 'bad token' });
+        const { uploadId, jobId } = JSON.parse(Buffer.concat(parts).toString()) as { uploadId: string; jobId: string };
+        if (this.invalid.has(uploadId)) return json(422, { title: 'no audio stream', code: 'INVALID_MEDIA' });
+        mkdirSync(join(this.mediaDir, jobId), { recursive: true });
+        writeFileSync(join(this.mediaDir, jobId, 'transcription.ogg'), randomBytes(this.transcriptionBytes));
+        json(200, {
+          durationSec: 3,
+          format: 'wav',
+          sizeBytes: 123_456,
+          sha256: 'a'.repeat(64),
+          transcription: { path: `${jobId}/transcription.ogg`, sizeBytes: this.transcriptionBytes },
+          playback: { path: `${jobId}/playback.ogg`, sizeBytes: 1000 },
+          peaks: { path: `${jobId}/peaks.json`, sizeBytes: 100 },
+        });
+      });
+    });
+    await new Promise<void>((resolve) => this.server!.listen(0, '127.0.0.1', resolve));
+    this.baseUrl = `http://127.0.0.1:${(this.server.address() as AddressInfo).port}`;
+  }
+
+  async stop(): Promise<void> {
+    this.server?.closeAllConnections();
+    await new Promise<void>((resolve) => this.server?.close(() => resolve()) ?? resolve());
+  }
+}
