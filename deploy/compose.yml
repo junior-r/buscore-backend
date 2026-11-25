@@ -1,8 +1,8 @@
-# Production stack on the owner's host. No published ports: Cloudflare Tunnel is the only ingress.
-#   cp deploy/.env.example deploy/.env      # non-secret settings
-#   create deploy/secrets/*.txt             # see deploy/secrets/README.md
-#   docker compose -f deploy/compose.yml up -d --build
-# Co-located Avra (D-1 open): add -f deploy/compose.avra-shared.yml.
+# Production stack, hosted on the owner's workstation next to Avra (same Docker engine, own project,
+# networks and volumes; no published ports: Cloudflare Tunnel is the only ingress). Operate it with
+#   scripts/deploy/prod.sh up | down | status | logs | backup | backup-media | models
+# (docs/production-checklist.md). `restart: unless-stopped` brings it back when the PC boots, like
+# Avra. Avra is reached through its public URL, so BusCore never depends on Avra being up.
 name: buscore
 
 x-hardened: &hardened
@@ -46,27 +46,24 @@ services:
       interval: 10s
       retries: 10
 
-  # Nightly logical backup, run from the host's cron/systemd timer (keeps 14 days):
-  #   docker compose -f deploy/compose.yml --profile ops run --rm backup
-  # Copy deploy/backups/ off the host too; restore steps in docs/production-checklist.md.
+  # Postgres dumps that tolerate a PC that is not on 24/7: deploy/backup/backup.sh dumps when the
+  # newest dump is older than BACKUP_EVERY_HOURS and re-checks hourly, so a missed night is made up
+  # minutes after boot. On demand: scripts/deploy/prod.sh backup. Files land in deploy/backups/.
   backup:
-    profiles: [ops]
+    <<: *hardened
     image: pgvector/pgvector:pg17@sha256:b513c48566e4777cd3370451400000c78eda6a08131d68f4c31d4a76f27bd8fd
     user: "1000:1000"
-    read_only: true
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
-    tmpfs: [/tmp]
-    entrypoint: ["sh", "-c"]
-    command:
-      - >-
-        set -e; f=/backups/buscore-$$(date -u +%Y%m%dT%H%M%SZ).dump;
-        PGPASSWORD="$$(cat /run/secrets/postgres_password)" pg_dump -h postgres -U buscore -d buscore -Fc -f "$$f.part";
-        mv "$$f.part" "$$f"; find /backups -name 'buscore-*.dump' -mtime +14 -delete; echo "backup ok: $$f"
+    entrypoint: ["/usr/local/bin/backup.sh"]
+    command: ["loop"]
+    environment:
+      BACKUP_EVERY_HOURS: ${BACKUP_EVERY_HOURS:-24}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
     secrets: [postgres_password]
     # Host dir created by the owner (mkdir -m 700 deploy/backups), so it is uid 1000, not root.
     volumes:
       - { type: bind, source: ./backups, target: /backups, bind: { create_host_path: false } }
+      - ./backup/backup.sh:/usr/local/bin/backup.sh:ro
+    mem_limit: 512m
     depends_on:
       postgres: { condition: service_healthy }
     networks: [internal]
@@ -166,6 +163,7 @@ services:
       volume-init: { condition: service_completed_successfully }
     # ffmpeg transcodes and probes; bounded so a bad file cannot starve Avra or Postgres.
     cpus: 4
+    cpu_shares: 512
     mem_limit: 2g
     networks: [internal]
 
@@ -174,6 +172,7 @@ services:
     build: { context: ../workers/ml-worker }
     environment:
       CUDA_VISIBLE_DEVICES: ""   # GPU belongs to Avra; the worker refuses to start otherwise.
+      NVIDIA_VISIBLE_DEVICES: void   # even if the nvidia runtime became the default: no GPU at all
       TORCH_THREADS: "8"
       INTERNAL_TOKEN_FILE: /run/secrets/internal_token
       HF_HUB_OFFLINE: "1"        # models are pre-fetched by the ml-models profile
@@ -181,6 +180,8 @@ services:
     secrets: [internal_token]
     volumes: [ml_models:/models:ro]
     cpus: 8
+    # Workstation: half CPU weight under contention, so the desktop and Avra stay responsive.
+    cpu_shares: 512
     mem_limit: 6g
     networks: [internal]
 
@@ -250,12 +251,14 @@ networks:
   llm: { internal: true }
   llm-egress: {}
 
+# Data that cannot be rebuilt lives in external volumes: `docker compose down -v` never deletes
+# them (prod.sh up creates them once). Caches (TTS audio, models) are ordinary volumes.
 volumes:
-  pg_data:
-  valkey_data:
-  uploads:
-  media:
-  apks:
+  pg_data: { external: true, name: buscore_pg_data }
+  valkey_data: { external: true, name: buscore_valkey_data }
+  uploads: { external: true, name: buscore_uploads }
+  media: { external: true, name: buscore_media }
+  apks: { external: true, name: buscore_apks }
   tts:
   ml_models:
 

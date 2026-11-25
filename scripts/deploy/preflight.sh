@@ -58,7 +58,19 @@ fi
 
 echo "Backups:"
 if [ -d backups ] && [ "$(stat -c '%u' backups)" = "$(id -u)" ]; then ok "deploy/backups exists and is yours"
-else warn "create the dump dir: mkdir -m 700 deploy/backups (then schedule the ops/backup service)"; fi
+else fail "create the dump dir first: mkdir -m 700 deploy/backups (the backup service needs it)"; fi
+
+echo "Workstation coexistence (Avra on the same PC):"
+if grep -qiE 'driver: *nvidia|gpus:|capabilities: *\[gpu\]|runtime: *nvidia' compose.yml; then
+  fail "compose.yml requests a GPU: the RTX belongs to Avra (BusCore reserves 0 GB VRAM)"
+else ok "no service requests the GPU"; fi
+grep -q 'CUDA_VISIBLE_DEVICES: ""' compose.yml && grep -q 'NVIDIA_VISIBLE_DEVICES: void' compose.yml &&
+  ok "ml-worker pinned to CPU" || fail "ml-worker must keep CUDA_VISIBLE_DEVICES=\"\" and NVIDIA_VISIBLE_DEVICES=void"
+grep -qE '^name: buscore$' compose.yml && ok "own compose project (buscore_*), never avra_*" || fail "compose project name must be buscore"
+[ -x backup/backup.sh ] && ok "backup script present" || fail "deploy/backup/backup.sh missing or not executable"
+for v in buscore_pg_data buscore_valkey_data buscore_uploads buscore_media buscore_apks; do
+  docker volume inspect "$v" >/dev/null 2>&1 || { warn "data volume $v not created yet (prod.sh up creates it)"; break; }
+done
 
 echo "Tunnel and compose:"
 grep -q 'hostname: buscore.juniorz.dev' cloudflared/config.yml && ok "tunnel ingress for buscore.juniorz.dev" || warn "tunnel hostname differs from buscore.juniorz.dev"
