@@ -1,0 +1,40 @@
+[project]
+name = "buscore-ml-worker"
+version = "0.1.0"
+description = "BusCore CPU-only ML worker: embeddings, reranking, chunking, grounding, TTS"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.32",
+  "pydantic>=2.9",
+  "pydantic-settings>=2.6",
+]
+
+[project.optional-dependencies]
+# Installed in the image from the PyTorch CPU index (no CUDA wheels, 0 GB VRAM).
+ml = ["torch>=2.5", "sentence-transformers>=3.3"]
+# Piper TTS (GPL-3.0-or-later): run as a separate process (`python -m piper`), never imported by
+# this worker's code. CPU-only (onnxruntime).
+tts = ["piper-tts>=1.8,<2"]
+
+[dependency-groups]
+dev = ["pytest>=8", "httpx>=0.27", "ruff>=0.8"]
+
+[tool.uv]
+index-strategy = "unsafe-best-match"
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
