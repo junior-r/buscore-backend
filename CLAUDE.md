@@ -363,12 +363,17 @@ interactive → ranked excerpts without generated text.
 - Electronics term normalization: part numbers, rails/signals (`PP3V3_S5`, `SLP_S3#`), SI
   quantities with Spanish/English number words.
 - Compose (`deploy/compose.yml`): `postgres`, `valkey`, `api`, `tusd`, `web` image, `media-worker`,
-  `ml-worker` (CPU, 8 threads, 6 GB), `llm-cli-bridge`, `cloudflared`, `backup` (profile `ops`, one-shot
-  `pg_dump`, host cron). Memory/PID limits on every service; healthchecks gate `cloudflared`. No published
+  `ml-worker` (CPU, 8 threads, 6 GB), `llm-cli-bridge`, `cloudflared`, `backup` (dumps when the newest is
+  older than 24 h, re-checks hourly: the host is the owner's workstation, not 24/7).
+  Memory/PID limits on every service; healthchecks gate `cloudflared`. No published
   ports; hardened containers (read-only, `cap_drop: ALL`, `no-new-privileges`, uid 1000, pinned
   digests); networks `edge`, `internal` (no egress), `llm`, `llm-egress`, `ai-shared` (external).
-- Before any production `up`: `scripts/deploy/preflight.sh` (secret presence/modes, free-first
-  `.env`, no published ports); owner steps incl. Cloudflare in `docs/production-checklist.md`.
+- Production runs on the owner's workstation next to Avra: operate it only with
+  `scripts/deploy/prod.sh up|down|status|logs|backup|backup-media|models` (runs
+  `scripts/deploy/preflight.sh` first). Data volumes are external (`buscore_pg_data`, `_valkey_data`,
+  `_uploads`, `_media`, `_apks`) so `down -v` cannot delete them. Never request the GPU, never
+  publish ports, never reuse Avra's names/networks/volumes; Avra is reached by its public URL.
+  Owner steps incl. Cloudflare: `docs/production-checklist.md`.
 - APK distribution: verify package name and pinned signing-cert SHA-256; signed 5-minute download
   links; the keystore is never on the server.
 
