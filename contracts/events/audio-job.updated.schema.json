@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$ref": "#/$defs/AudioJobUpdatedEvent",
+  "$defs": {
+    "AudioJobUpdatedEvent": {
+      "type": "object",
+      "properties": {
+        "audioJobId": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        },
+        "sessionId": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        },
+        "state": {
+          "type": "string",
+          "description": "AudioJob state after the change"
+        },
+        "previousState": {
+          "type": "string"
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "transcriptReady": {
+          "type": "boolean",
+          "description": "True once the session has a transcript"
+        }
+      },
+      "required": [
+        "audioJobId",
+        "sessionId",
+        "state",
+        "previousState",
+        "attempt",
+        "reason",
+        "transcriptReady"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "title": "audio-job.updated"
+}
