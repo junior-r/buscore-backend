@@ -28,7 +28,10 @@ type HookRequest = z.infer<typeof hookSchema>;
 /** Metadata the clients send (PROJECT_PROPOSAL §6.3). */
 const metadataSchema = z.object({
   clientUploadId: z.uuid(),
-  topicId: z.uuid(),
+  /** New class in this topic, or… */
+  topicId: z.uuid().optional(),
+  /** …append to this existing class (owner or content:write). One of the two is required. */
+  sessionId: z.uuid().optional(),
   filename: z.string().trim().min(1).max(255).transform((f) => f.split(/[\\/]/).pop()!),
   filetype: z.string().trim().toLowerCase().max(100),
   title: z.string().trim().min(1).max(200).optional(),
@@ -102,10 +105,13 @@ export class TusdHooksController {
 
     const meta = metadataSchema.safeParse(hook.Event.Upload.MetaData ?? {});
     if (!meta.success) return reject(400, 'INVALID_METADATA', meta.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '));
+    if (!meta.data.topicId && !meta.data.sessionId) return reject(400, 'INVALID_METADATA', 'topicId or sessionId is required');
 
     const size = hook.Event.Upload.SizeIsDeferred ? null : (hook.Event.Upload.Size ?? null);
     const result: StartUploadResult = await this.start.execute(auth.principal, size, {
       ...meta.data,
+      topicId: meta.data.topicId ?? null,
+      sessionId: meta.data.sessionId ?? null,
       title: meta.data.title ?? meta.data.filename.replace(/\.[^.]+$/, ''),
       sha256: meta.data.sha256 ?? null,
       recordedAt: meta.data.recordedAt ? new Date(meta.data.recordedAt) : null,

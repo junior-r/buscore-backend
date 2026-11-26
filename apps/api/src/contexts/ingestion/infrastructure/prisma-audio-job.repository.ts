@@ -68,11 +68,11 @@ export class PrismaAudioJobRepository implements AudioJobRepository {
   async eventContext(jobId: string): Promise<{ ownerId: string; sessionId: string; topicId: string; transcriptReady: boolean } | null> {
     const job = await this.prisma.db.audioJob.findUnique({
       where: { id: jobId },
-      select: { ownerId: true, asset: { select: { session: { select: { id: true, topicId: true, currentTranscriptId: true } } } } },
+      select: { ownerId: true, asset: { select: { session: { select: { id: true, topicId: true, assets: { where: { currentTranscriptId: { not: null } }, select: { id: true }, take: 1 } } } } } },
     });
     if (!job) return null;
     const session = job.asset.session;
-    return { ownerId: job.ownerId, sessionId: session.id, topicId: session.topicId, transcriptReady: session.currentTranscriptId !== null };
+    return { ownerId: job.ownerId, sessionId: session.id, topicId: session.topicId, transcriptReady: session.assets.length > 0 };
   }
 
   async create(job: NewAudioJob): Promise<void> {

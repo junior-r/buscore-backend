@@ -17,9 +17,12 @@ echo "Secrets (deploy/secrets):"
 dir_mode=$(stat -c '%a' secrets 2>/dev/null || echo missing)
 [ "$dir_mode" = 700 ] && ok "secrets/ is 700" || fail "secrets/ mode is $dir_mode (want 700: chmod 700 deploy/secrets)"
 for f in postgres_password.txt database_url.txt internal_token.txt avra_upload_token.txt avra_live_token.txt \
-  openrouter_api_key.txt jwt_private_key.pem download_link_secret.txt claude_oauth_token.txt cloudflared_token.txt; do
+  openrouter_api_key.txt jwt_private_key.pem download_link_secret.txt claude_oauth_token.txt cloudflared_token.txt \
+  turnstile_secret.txt; do
   p="secrets/$f"
   if [ ! -e "$p" ]; then fail "$f missing (see secrets/README.md)"; continue; fi
+  # Turnstile may be off (empty secret); the api checks it pairs with TURNSTILE_SITE_KEY.
+  if [ "$f" = turnstile_secret.txt ] && [ ! -s "$p" ]; then warn "turnstile_secret.txt is empty: CAPTCHA disabled"; continue; fi
   [ -s "$p" ] || { fail "$f is empty"; continue; }
   mode=$(stat -c '%a' "$p")
   owner=$(stat -c '%u' "$p")

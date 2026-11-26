@@ -6,7 +6,11 @@ import { AUTH_COOKIE_SETTINGS, type AuthCookieSettings } from '../../platform/au
 import { CLOCK, type Clock } from '../../shared-kernel/application/clock.port';
 import { IDENTITY_SETTINGS, type IdentitySettings } from './application/identity.settings';
 import { ACCESS_TOKENS } from './application/ports/access-token.port';
+import { CAPTCHA_VERIFIER } from './application/ports/captcha-verifier.port';
 import { AUDIT_LOG } from './application/ports/audit-log.port';
+import { DEPLOY_TOKEN_REPOSITORY } from './application/ports/deploy-token.repository';
+import { AuthenticateDeployToken, ManageDeployTokens } from './application/use-cases/deploy-tokens.use-cases';
+import { PrismaDeployTokenRepository } from './infrastructure/prisma-deploy-token.repository';
 import { INVITE_REPOSITORY } from './application/ports/invite.repository';
 import { PASSWORD_HASHER } from './application/ports/password-hasher.port';
 import { REFRESH_TOKEN_REPOSITORY } from './application/ports/refresh-token.repository';
@@ -29,6 +33,8 @@ import { PrismaInviteRepository } from './infrastructure/prisma-invite.repositor
 import { PrismaRefreshTokenRepository } from './infrastructure/prisma-refresh-token.repository';
 import { PrismaUserRepository } from './infrastructure/prisma-user.repository';
 import { Sha256SecureTokens } from './infrastructure/sha256-secure-tokens';
+import { TurnstileCaptchaVerifier } from './infrastructure/turnstile-captcha-verifier';
+import { CaptchaGuard } from './presentation/captcha.guard';
 import { AdminController } from './presentation/admin.controller';
 import { AuthController } from './presentation/auth.controller';
 import { MeController } from './presentation/me.controller';
@@ -51,6 +57,19 @@ export const ACCESS_TOKEN_AUDIENCE = 'buscore-api';
     { provide: AUDIT_LOG, useClass: PrismaAuditLog },
     { provide: PASSWORD_HASHER, useClass: Argon2PasswordHasher },
     { provide: SECURE_TOKENS, useClass: Sha256SecureTokens },
+    { provide: DEPLOY_TOKEN_REPOSITORY, useClass: PrismaDeployTokenRepository },
+    ManageDeployTokens,
+    AuthenticateDeployToken,
+    {
+      provide: CAPTCHA_VERIFIER,
+      inject: [APP_CONFIG],
+      useFactory: (config: AppConfig) => {
+        const secret = config.secrets.turnstileSecret;
+        if (!secret && config.env.NODE_ENV === 'production') new Logger('Identity').warn('Turnstile disabled: TURNSTILE_SECRET_FILE is empty');
+        return new TurnstileCaptchaVerifier(secret, config.env.TURNSTILE_SITE_KEY);
+      },
+    },
+    CaptchaGuard,
     {
       provide: ACCESS_TOKENS,
       inject: [APP_CONFIG, CLOCK],
@@ -94,6 +113,6 @@ export const ACCESS_TOKEN_AUDIENCE = 'buscore-api';
     GrantAccess,
     BootstrapOwner,
   ],
-  exports: [Authenticate, BootstrapOwner, AUDIT_LOG],
+  exports: [Authenticate, AuthenticateDeployToken, BootstrapOwner, AUDIT_LOG],
 })
 export class IdentityModule {}

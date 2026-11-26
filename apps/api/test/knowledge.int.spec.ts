@@ -92,7 +92,7 @@ describe('Knowledge, AI gateway and hybrid search (integration)', () => {
         segments: { create: segments.map((text, idx) => ({ idx, startMs: idx * 5000, endMs: idx * 5000 + 4800, speaker: idx === 2 ? 'SPEAKER_01' : 'SPEAKER_00', text })) },
       },
     });
-    await prisma.classSession.update({ where: { id: sessionId }, data: { currentTranscriptId: transcriptId } });
+    await prisma.audioAsset.updateMany({ where: { sessionId }, data: { currentTranscriptId: transcriptId } });
     return { sessionId, jobId };
   };
 

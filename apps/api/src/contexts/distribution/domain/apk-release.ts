@@ -2,7 +2,7 @@ import { DomainError, type DomainErrorKind } from '../../../shared-kernel/domain
 
 export const APK_CHANNELS = ['STABLE', 'BETA'] as const;
 export type ApkChannel = (typeof APK_CHANNELS)[number];
-export type ApkReleaseStatus = 'PUBLISHED' | 'REJECTED' | 'WITHDRAWN';
+export type ApkReleaseStatus = 'PUBLISHED' | 'REJECTED' | 'WITHDRAWN' | 'ARCHIVED';
 
 /** What the media-worker read from a verified APK (signature checked cryptographically). */
 export interface ApkInspection {

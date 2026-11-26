@@ -65,7 +65,7 @@ jobs:
         run: |
           chmod 700 deploy/secrets && mkdir -m 700 deploy/backups
           for f in postgres_password database_url internal_token avra_upload_token avra_live_token \
-            openrouter_api_key download_link_secret claude_oauth_token cloudflared_token; do
+            openrouter_api_key download_link_secret claude_oauth_token cloudflared_token turnstile_secret; do
             echo placeholder > deploy/secrets/$f.txt; done
           echo placeholder > deploy/secrets/jwt_private_key.pem
           chmod 600 deploy/secrets/*.txt deploy/secrets/*.pem

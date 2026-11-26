@@ -7,6 +7,8 @@ const files: Record<string, string> = {
   '/run/secrets/jwt': '-----BEGIN PRIVATE KEY-----placeholder\n',
   '/run/secrets/internal': 'internal-placeholder\n',
   '/run/secrets/links': 'links-placeholder\n',
+  '/run/secrets/turnstile': '0x-secret-placeholder\n',
+  '/run/secrets/empty': '\n',
 };
 const PROD_FILES = {
   PUBLIC_BASE_URL: 'https://buscore.example.test',
@@ -35,6 +37,14 @@ describe('loadConfig', () => {
 
   it('fails without leaking the path content when a secret file is missing', () => {
     expect(() => loadConfig({ AVRA_UPLOAD_TOKEN_FILE: '/nope' }, read)).toThrow(/AVRA_UPLOAD_TOKEN_FILE/);
+  });
+
+  it('Turnstile: both or neither (an empty secret file means disabled)', () => {
+    expect(loadConfig({ TURNSTILE_SECRET_FILE: '/run/secrets/empty' }, read).config.secrets.turnstileSecret).toBeUndefined();
+    const on = loadConfig({ TURNSTILE_SITE_KEY: '0x-site', TURNSTILE_SECRET_FILE: '/run/secrets/turnstile' }, read).config;
+    expect(on.secrets.turnstileSecret).toBe('0x-secret-placeholder');
+    expect(() => loadConfig({ TURNSTILE_SITE_KEY: '0x-site', TURNSTILE_SECRET_FILE: '/run/secrets/empty' }, read)).toThrow(/Turnstile/);
+    expect(() => loadConfig({ TURNSTILE_SECRET_FILE: '/run/secrets/turnstile' }, read)).toThrow(/Turnstile/);
   });
 
   it('refuses to start with ANTHROPIC_API_KEY set', () => {

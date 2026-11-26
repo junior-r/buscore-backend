@@ -128,6 +128,16 @@ upload is admin-only. Config: `APK_PACKAGE_NAME`, `APK_SIGNING_CERT_SHA256` (csv
 normalized), `APK_DIR`. Media-worker APK inspection uses `avast/apkverifier` + `avast/apkparser`
 (**LGPL-3.0**, linked unmodified). Dev: `../dev.sh up` pins the cert in
 `mobile/.dev/release-cert-sha256` (throwaway dev keystore from `mobile/scripts/dev-keystore.sh`).
+CI publishing (case 7): **deploy tokens** (`deploy_tokens`, identity) are revocable machine
+credentials, today only scope `apk:publish`: `Authorization: Deploy bcdeploy_…`, stored as
+SHA-256, owner-only `POST|GET /api/v1/admin/deploy-tokens`, `DELETE …/:id` (revokes at once). The
+token acts as its creator narrowed to its scopes (`deployPrincipal`: no roles, no grants) and is
+accepted **only** on routes marked `@AllowDeployToken()` (today the APK upload); anywhere else
+401. Retention: after each publish `RetainLatestApks` keeps the newest `APK_RETAIN_PER_CHANNEL`
+(default 3, min 1) PUBLISHED per channel; older ones become `ARCHIVED` (`archived_at`, file
+deleted, audit `apk.archived`) in one statement. The newest release is never archived; withdrawn
+releases are not part of the window. Downloads stay portal-only (signed links); CI publishes no
+public release asset.
 
 Phase 3 state (knowledge, hybrid search, AI gateway):
 - `contexts/ai-gateway`: `LlmRouter` (implements `STRUCTURED_GENERATOR` + `TEXT_GENERATOR`) walks
@@ -220,6 +230,7 @@ token `AVRA_LIVE_TOKEN_FILE`) → answer → `speakable()` pronunciation lexicon
 `LIVE_ENGINE_UNAVAILABLE` → client STT + `/qa/ask`), `POST /api/v1/voice/speak`,
 `GET /api/v1/voice/audio/:id` (all need `voice:use`).
 
+<<<<<<< HEAD
 Photo analysis (case 8): `contexts/photos`, `POST /api/v1/photos/analyze` (multipart `photo`
 JPEG/WebP ≤ 5 MB in memory, `depth` quick|detailed, `note`, `topicId`; needs `study:use`, and
 read + study on the topic when linked). Magic bytes decide the type; `stripPhotoMetadata` removes
@@ -231,6 +242,29 @@ endpoints, so the router validates and repairs the JSON); claude-cli gets the im
 bridge (`images` in `/v1/generate` → stream-json input, verified with Claude Code 2.1.332).
 No provider → 503 `AI_UNAVAILABLE` with `Retry-After`. Prompt `prompts/photo-analysis/v1.md`,
 schema `contracts/ai/photo-analysis.v1.schema.json`.
+=======
+Human check (Turnstile, free): `CaptchaVerifier` port (identity) → `TurnstileCaptchaVerifier`
+(siteverify, 10 s timeout; disabled while `TURNSTILE_SECRET_FILE` is empty; fails closed on any
+error) behind `CaptchaGuard` on `POST /auth/sign-in` and `POST /auth/invites/:token/accept` for
+web clients (`captchaToken` in the body; `client: 'mobile'` is not challenged, rate limit only).
+`GET /api/v1/auth/config` returns `turnstileSiteKey` (null = off). Site key and secret must be set
+together or the api refuses to start. `/files/*` and `/api/v1/events` are never challenged.
+Multi-audio classes (case 1): a class session has ordered audio assets (`audio_assets.position`,
+`current_transcript_id` per asset; `class_sessions.current_transcript_id` is gone). The SQL view
+`session_timeline(session_id, asset_id, position, transcript_id, offset_ms, duration_ms)` gives
+each part's offset in the class (sum of the durations before it); every read that returns times
+(search, concepts, measurements, cards via `study_cards.quote_transcript_id`, diagrams, the merged
+transcript) adds `offset_ms`, so reordering never reindexes. Writes: `POST /api/v1/sessions`
+(empty DRAFT class), tus metadata `sessionId` (append; owner or `content:write`,
+`canChangeSession`), `PUT /api/v1/sessions/:id/assets/order {assetIds, version}` (409
+`TIMELINE_CONFLICT`, 422 `TIMELINE_MISMATCH`), `DELETE /api/v1/sessions/:id/assets/:assetId` (409
+`ASSET_BUSY` while its job runs). Each change writes outbox `SessionTimelineChanged` →
+`requestMedia` (monotonic `media_requested`) → BullMQ `session-media` → `RebuildSessionMedia`
+(one part: its own files; more: media-worker `POST /v1/concat` → `sessions/<id>/v<n>/`), applied
+only if newer than `media_version`; SSE `session.timeline.updated` (`order` / `media`). Audio and
+peaks endpoints serve the class audio (fallback: first prepared part). Removed parts keep their
+files on disk (cleanup not automated yet).
+>>>>>>> origin/main
 
 Read-side rules: list/search queries filter by `accessScope(...)` inside SQL with
 `shared-kernel/infrastructure/prisma/category-scope.sql.ts` (subtree: `path <@ granted.path`);

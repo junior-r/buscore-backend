@@ -7,11 +7,15 @@ import { AUDIO_JOB_STATE_CHANGED, type StateChangedPayload } from '../applicatio
 import type { Pipeline } from '../application/ports/pipeline.port';
 import { ProcessInboxMessage } from '../application/use-cases/provider-events.use-cases';
 import { PrepareAudio } from '../application/use-cases/prepare-audio.use-case';
+import { RebuildSessionMedia } from '../application/use-cases/session-media.use-case';
+import { SESSION_TIMELINE_CHANGED } from '../../lectures/application';
 import { ReconcileJobs, ResumeTranscriptions } from '../application/use-cases/recovery.use-cases';
 import { SubmitToTranscription } from '../application/use-cases/submit-to-transcription.use-case';
 import { RunEnrichment, RunIndexing } from '../application/use-cases/knowledge-steps.use-cases';
 import { TrackRemoteJob } from '../application/use-cases/track-remote-job.use-case';
 import { JobEventsPublisher } from './job-events.publisher';
+import { SessionTimelinePublisher } from './session-timeline.publisher';
+import { LECTURE_REGISTRY, type LectureRegistry } from '../../lectures/application';
 
 export const QUEUE = {
   prepare: 'prepare',
@@ -22,6 +26,7 @@ export const QUEUE = {
   reconcile: 'reconcile',
   index: 'index',
   enrich: 'enrich',
+  sessionMedia: 'session-media',
 } as const;
 
 /** BullMQ forbids ':' in custom ids; keep ids readable and deterministic. */
@@ -57,6 +62,10 @@ export class BullmqPipeline implements Pipeline {
   enrich(audioJobId: string, attempt: number, delayMs: number, run: string): Promise<void> {
     return this.queues.enqueue(QUEUE.enrich, `enrich.${audioJobId}.${attempt}.${safe(run)}`, { audioJobId, attempt }, { delayMs, attempts: 4 });
   }
+
+  sessionMedia(sessionId: string, version: number): Promise<void> {
+    return this.queues.enqueue(QUEUE.sessionMedia, `media.${sessionId}.${version}`, { sessionId, version }, { attempts: 5 });
+  }
 }
 
 /**
@@ -80,6 +89,9 @@ export class IngestionWorkers implements OnApplicationBootstrap {
     private readonly indexing: RunIndexing,
     private readonly enrichment: RunEnrichment,
     private readonly events: JobEventsPublisher,
+    private readonly sessionMedia: RebuildSessionMedia,
+    private readonly timelineEvents: SessionTimelinePublisher,
+    @Inject(LECTURE_REGISTRY) private readonly lectures: LectureRegistry,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
@@ -93,6 +105,12 @@ export class IngestionWorkers implements OnApplicationBootstrap {
     });
     // Live status for web/mobile (SSE). Runs after the pipeline step was enqueued.
     this.relay.subscribe(AUDIO_JOB_STATE_CHANGED, (event) => this.events.publish(event));
+    // Audio added, prepared, reordered or removed: rebuild the class audio (newest request wins).
+    this.relay.subscribe(SESSION_TIMELINE_CHANGED, async ({ aggregateId }) => {
+      const version = await this.lectures.requestMedia(aggregateId);
+      await this.pipeline.sessionMedia(aggregateId, version);
+      await this.timelineEvents.publish(aggregateId, 'order');
+    });
     if (!this.queues.workersEnabled) return;
 
     this.queues.process<{ audioJobId: string }>(QUEUE.prepare, ({ audioJobId }) => this.prepare.execute(audioJobId), { concurrency: 2 });
@@ -102,6 +120,13 @@ export class IngestionWorkers implements OnApplicationBootstrap {
     // CPU-bound embeddings on the ml-worker and 2 CLI slots on the bridge: keep both low.
     this.queues.process<{ audioJobId: string }>(QUEUE.index, (d) => this.indexing.execute(d.audioJobId), { concurrency: 1 });
     this.queues.process<{ audioJobId: string }>(QUEUE.enrich, (d) => this.enrichment.execute(d.audioJobId), { concurrency: 1 });
+    this.queues.process<{ sessionId: string; version: number }>(
+      QUEUE.sessionMedia,
+      async (d) => {
+        if (await this.sessionMedia.execute(d.sessionId, d.version)) await this.timelineEvents.publish(d.sessionId, 'media');
+      },
+      { concurrency: 1 },
+    );
     await this.queues.every(QUEUE.providerHealth, this.config.env.PROVIDER_PROBE_INTERVAL_MS, async () => {
       await this.resume.tick();
     });

@@ -183,6 +183,50 @@ describe('APK distribution portal (integration)', () => {
     expect((await http.get('/api/v1/apk/releases').set(auth('ana')).expect(200)).body.items).toEqual([]);
     expect(await prisma.auditLog.count({ where: { action: { in: ['apk.published', 'apk.rejected', 'apk.updated', 'apk.withdrawn'] } } })).toBeGreaterThanOrEqual(8);
   });
+
+  it('CI publishes with a revocable deploy token; only the newest 3 per channel are kept', async () => {
+    // Owner only; the token is returned once and stored hashed.
+    await http.post('/api/v1/admin/deploy-tokens').set(auth('ana')).send({ name: 'nope' }).expect(403);
+    const created = (await http.post('/api/v1/admin/deploy-tokens').set(auth('owner')).send({ name: 'github-actions' }).expect(201)).body;
+    expect(created).toMatchObject({ name: 'github-actions', scopes: ['apk:publish'], revokedAt: null });
+    expect(created.token).toMatch(/^bcdeploy_[A-Za-z0-9_-]{43}$/);
+    expect(created.token.startsWith(created.prefix)).toBe(true);
+    const row = await prisma.deployToken.findUniqueOrThrow({ where: { id: created.id } });
+    expect(row.tokenHash).toBe(createHash('sha256').update(created.token).digest('hex'));
+    const deploy = { Authorization: `Deploy ${created.token}` };
+    const ci = (body: Buffer, channel = 'STABLE') =>
+      http.post(`/api/v1/admin/apk-releases?channel=${channel}&filename=app-release.apk`).set(deploy).set('Content-Type', APK_MIME).send(body);
+
+    // Accepted only where a route opts in.
+    await http.get('/api/v1/apk/releases').set(deploy).expect(401);
+    await http.get('/api/v1/admin/apk-releases').set(deploy).expect(401);
+
+    const ids: string[] = [];
+    for (const versionCode of [50, 51, 52, 53]) {
+      ids.push((await ci(apk({ packageName: PACKAGE, versionCode, certs: [PIN] })).expect(201)).body.id as string);
+    }
+    const beta = (await ci(apk({ packageName: PACKAGE, versionCode: 60, certs: [PIN] }), 'BETA').expect(201)).body.id as string;
+
+    const stable = (await http.get('/api/v1/apk/releases?channel=STABLE').set(auth('ana')).expect(200)).body.items;
+    expect(stable.map((r: { versionCode: number }) => r.versionCode)).toEqual([53, 52, 51]);
+    const archived = await prisma.apkRelease.findUniqueOrThrow({ where: { id: ids[0]! } });
+    expect(archived).toMatchObject({ status: 'ARCHIVED', filePath: null });
+    expect(archived.archivedAt).not.toBeNull();
+    // v42 was withdrawn earlier: withdrawn files stay (not part of the retention window).
+    expect(readdirSync(join(dir, 'apks')).sort()).toEqual([v42Id, ...ids.slice(1), beta].map((id) => `${id}.apk`).sort());
+    expect(await prisma.auditLog.count({ where: { action: 'apk.archived', targetId: ids[0]! } })).toBe(1);
+    const published = await prisma.auditLog.findFirstOrThrow({ where: { action: 'apk.published', targetId: ids[3]! } });
+    expect(published.metadata).toMatchObject({ via: 'deploy-token' });
+    expect((await prisma.deployToken.findUniqueOrThrow({ where: { id: created.id } })).lastUsedAt).not.toBeNull();
+
+    // The list never shows the token; revocation is immediate.
+    const list = (await http.get('/api/v1/admin/deploy-tokens').set(auth('owner')).expect(200)).body.items;
+    expect(JSON.stringify(list)).not.toContain(created.token);
+    await http.delete(`/api/v1/admin/deploy-tokens/${created.id}`).set(auth('owner')).expect(204);
+    await http.delete(`/api/v1/admin/deploy-tokens/${created.id}`).set(auth('owner')).expect(204);
+    await ci(apk({ packageName: PACKAGE, versionCode: 54, certs: [PIN] })).expect(401);
+    await http.post('/api/v1/admin/apk-releases').set({ Authorization: 'Deploy bcdeploy_forged' }).expect(401);
+  });
 });
 
 function binary(res: NodeJS.ReadableStream, callback: (err: Error | null, body: Buffer) => void) {

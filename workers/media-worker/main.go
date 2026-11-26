@@ -1,4 +1,4 @@
-// Command media-worker is the stateless media compute service (probe, transcode, hash, peaks,
+// Command media-worker is the stateless media compute service (probe, transcode, hash, peaks, concat,
 // APK signature/manifest inspection; later DOT to SVG). Files are shared with tusd and the API through volumes:
 // it reads UPLOAD_DIR/<uploadId> and writes MEDIA_DIR/<jobId>/.
 package main
@@ -31,6 +31,7 @@ func main() {
 	p := preparer{uploadDir: envOr("UPLOAD_DIR", "/data/uploads"), mediaDir: envOr("MEDIA_DIR", "/data/media")}
 	v1 := http.NewServeMux()
 	v1.HandleFunc("POST /v1/prepare", p.handlePrepare)
+	v1.HandleFunc("POST /v1/concat", p.handleConcat)
 	v1.HandleFunc("POST /v1/apk/inspect", apkInspector{dir: envOr("APK_DIR", "/data/apks")}.handleInspect)
 	mux.Handle("/v1/", httpx.RequireInternalToken(token, v1))
 

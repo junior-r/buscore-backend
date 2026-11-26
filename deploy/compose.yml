@@ -112,7 +112,9 @@ services:
       APK_DIR: /data/apks
       TTS_DIR: /data/tts
       DOWNLOAD_LINK_SECRET_FILE: /run/secrets/download_link_secret
-    secrets: [database_url, internal_token, avra_upload_token, avra_live_token, openrouter_api_key, jwt_private_key, download_link_secret]
+      # Empty file = Turnstile off; TURNSTILE_SITE_KEY (public) comes from .env.
+      TURNSTILE_SECRET_FILE: /run/secrets/turnstile_secret
+    secrets: [database_url, internal_token, avra_upload_token, avra_live_token, openrouter_api_key, jwt_private_key, download_link_secret, turnstile_secret]
     # Reads the prepared audio to upload it to Avra (never writes media); stores uploaded APKs.
     volumes: [media:/data/media:ro, apks:/data/apks, tts:/data/tts]
     depends_on:
@@ -271,5 +273,6 @@ secrets:
   openrouter_api_key: { file: ./secrets/openrouter_api_key.txt }
   jwt_private_key: { file: ./secrets/jwt_private_key.pem }
   download_link_secret: { file: ./secrets/download_link_secret.txt }
+  turnstile_secret: { file: ./secrets/turnstile_secret.txt }
   claude_oauth_token: { file: ./secrets/claude_oauth_token.txt }
   cloudflared_token: { file: ./secrets/cloudflared_token.txt }

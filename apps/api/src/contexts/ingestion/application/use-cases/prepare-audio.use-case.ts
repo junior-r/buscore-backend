@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { UNIT_OF_WORK, type UnitOfWork } from '../../../../shared-kernel/application/unit-of-work.port';
-import { LECTURE_REGISTRY, type LectureRegistry } from '../../../lectures/application';
+import { OUTBOX, type Outbox } from '../../../../shared-kernel/application/outbox.port';
+import { LECTURE_REGISTRY, SESSION_TIMELINE_CHANGED, type LectureRegistry } from '../../../lectures/application';
 import { JobTransitions } from '../job-transitions';
 import { AUDIO_JOB_REPOSITORY, type AudioJobRepository } from '../ports/audio-job.repository';
 import { MEDIA_PROCESSOR, MediaRejected, type MediaProcessor } from '../ports/media.port';
@@ -17,6 +18,7 @@ export class PrepareAudio {
     @Inject(MEDIA_PROCESSOR) private readonly media: MediaProcessor,
     @Inject(LECTURE_REGISTRY) private readonly lectures: LectureRegistry,
     @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWork,
+    @Inject(OUTBOX) private readonly outbox: Outbox,
     private readonly transitions: JobTransitions,
   ) {}
 
@@ -41,7 +43,7 @@ export class PrepareAudio {
 
     const ready = job;
     await this.uow.run(async () => {
-      await this.lectures.recordPreparedMedia(ready.assetId, {
+      const sessionId = await this.lectures.recordPreparedMedia(ready.assetId, {
         sha256: prepared.sha256,
         durationSec: prepared.durationSec,
         transcriptionPath: prepared.transcription.path,
@@ -49,6 +51,8 @@ export class PrepareAudio {
         playbackPath: prepared.playback.path,
         peaksPath: prepared.peaks.path,
       });
+      // The class audio now has one more prepared part: rebuild it.
+      await this.outbox.add({ aggregateType: 'ClassSession', aggregateId: sessionId, type: SESSION_TIMELINE_CHANGED, payload: { reason: 'prepared' } });
       await this.transitions.move(ready, 'READY_FOR_TRANSCRIPTION');
     });
   }
