@@ -89,7 +89,6 @@ interface SessionRow {
   category_ids: string[];
   owner_is_owner: boolean;
   external_ai_allowed: boolean;
-  current_transcript_id: string | null;
 }
 
 /** Read model over sessions, catalog, transcripts and concepts (ACL for the visual context). */
@@ -104,17 +103,22 @@ export class PrismaSessionContent implements SessionContentSource {
              ARRAY(SELECT a.id::text FROM categories a WHERE a.path @> c.path ORDER BY nlevel(a.path)) AS category_ids,
              EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = s.owner_id AND r.key = 'OWNER') AS owner_is_owner,
              COALESCE((SELECT a.external_ai_allowed FROM categories a WHERE a.path @> c.path AND a.external_ai_allowed IS NOT NULL
-                       ORDER BY nlevel(a.path) DESC LIMIT 1), TRUE) AS external_ai_allowed,
-             s.current_transcript_id
+                       ORDER BY nlevel(a.path) DESC LIMIT 1), TRUE) AS external_ai_allowed
       FROM class_sessions s JOIN topics t ON t.id = s.topic_id JOIN categories c ON c.id = t.category_id
       WHERE s.id = ${sessionId}::uuid`;
     if (!row) return null;
-    const segments = row.current_transcript_id
-      ? await this.prisma.db.transcriptSegment.findMany({ where: { transcriptId: row.current_transcript_id }, orderBy: { idx: 'asc' }, select: { idx: true, startMs: true, text: true } })
-      : [];
-    const concepts = row.current_transcript_id
+    // The whole class in timeline order: every part's segments, shifted by its offset, numbered globally.
+    const segments = await this.prisma.db.$queryRaw<{ idx: number; startMs: number; text: string }[]>`
+      SELECT (row_number() OVER (ORDER BY tl.position, tl.asset_id, g.idx) - 1)::int AS idx, g.start_ms + tl.offset_ms AS "startMs", g.text
+      FROM session_timeline tl JOIN transcript_segments g ON g.transcript_id = tl.transcript_id
+      WHERE tl.session_id = ${sessionId}::uuid
+      ORDER BY tl.position, tl.asset_id, g.idx`;
+    const transcriptIds = (
+      await this.prisma.db.audioAsset.findMany({ where: { sessionId, currentTranscriptId: { not: null } }, select: { currentTranscriptId: true } })
+    ).map((a) => a.currentTranscriptId!);
+    const concepts = transcriptIds.length
       ? await this.prisma.db.concept.findMany({
-          where: { status: 'VERIFIED', mentions: { some: { transcriptId: row.current_transcript_id } } },
+          where: { status: 'VERIFIED', mentions: { some: { transcriptId: { in: transcriptIds } } } },
           select: { canonicalName: true },
           orderBy: { canonicalName: 'asc' },
           take: 60,

@@ -42,7 +42,8 @@ export class PostgresHybridIndex implements SearchIndex {
         SELECT id FROM (
           SELECT ch.id, ch.embedding::halfvec(1024) <=> ${literal}::halfvec(1024) AS distance
           FROM transcript_chunks ch
-          JOIN class_sessions s ON s.current_transcript_id = ch.transcript_id
+          JOIN session_timeline tl ON tl.transcript_id = ch.transcript_id
+          JOIN class_sessions s ON s.id = tl.session_id
           WHERE ch.embedding IS NOT NULL AND ${this.chunkFilter(filter)}
           ORDER BY ch.embedding::halfvec(1024) <=> ${literal}::halfvec(1024)
           LIMIT ${limit}
@@ -61,7 +62,8 @@ export class PostgresHybridIndex implements SearchIndex {
                websearch_to_tsquery('simple', buscore_unaccent(${query})) AS exact
       )
       SELECT ch.id FROM q, transcript_chunks ch
-      JOIN class_sessions s ON s.current_transcript_id = ch.transcript_id
+      JOIN session_timeline tl ON tl.transcript_id = ch.transcript_id
+      JOIN class_sessions s ON s.id = tl.session_id
       WHERE (ch.tsv @@ q.qs OR ch.tsv_es @@ q.qe) AND ${this.chunkFilter(filter)}
       -- The user's own words weigh more than glossary synonyms.
       ORDER BY 2 * ts_rank_cd(ch.tsv, q.exact) + ts_rank_cd(ch.tsv, q.qs) + ts_rank_cd(ch.tsv_es, q.qe) DESC, ch.id
@@ -76,7 +78,8 @@ export class PostgresHybridIndex implements SearchIndex {
       await this.prisma.db.$executeRawUnsafe(`SET LOCAL pg_trgm.word_similarity_threshold = 0.5`);
       const rows = await this.prisma.db.$queryRaw<{ id: string }[]>`
         SELECT ch.id FROM transcript_chunks ch
-        JOIN class_sessions s ON s.current_transcript_id = ch.transcript_id
+        JOIN session_timeline tl ON tl.transcript_id = ch.transcript_id
+        JOIN class_sessions s ON s.id = tl.session_id
         WHERE (ch.terms && ${list}::text[] OR EXISTS (SELECT 1 FROM unnest(${list}::text[]) qt WHERE length(qt) >= 4 AND qt <% ch.terms_text))
           AND ${this.chunkFilter(filter)}
         ORDER BY cardinality(ARRAY(SELECT unnest(ch.terms) INTERSECT SELECT unnest(${list}::text[]))) DESC,
@@ -96,8 +99,9 @@ export class PostgresHybridIndex implements SearchIndex {
         UNION ALL
         SELECT 's:' || g.transcript_id || ':' || g.idx, ts_rank_cd(to_tsvector('spanish', buscore_unaccent(g.text)), q.query)
         FROM q, class_sessions s JOIN topics t ON t.id = s.topic_id JOIN categories c ON c.id = t.category_id
-        JOIN transcript_segments g ON g.transcript_id = s.current_transcript_id
-        WHERE NOT EXISTS (SELECT 1 FROM transcript_chunks ch WHERE ch.transcript_id = s.current_transcript_id)
+        JOIN session_timeline tl ON tl.session_id = s.id
+        JOIN transcript_segments g ON g.transcript_id = tl.transcript_id
+        WHERE NOT EXISTS (SELECT 1 FROM transcript_chunks ch WHERE ch.transcript_id = tl.transcript_id)
           AND to_tsvector('spanish', buscore_unaccent(g.text)) @@ q.query AND ${this.sessionFilter(filter)}
       ) hits
       ORDER BY rank DESC, key
@@ -115,9 +119,10 @@ export class PostgresHybridIndex implements SearchIndex {
     if (chunkIds.length > 0) {
       const rows = await this.prisma.db.$queryRaw<{ id: string; session_id: string; title: string; topic_id: string; topic_name: string; segment_from: number; segment_to: number; start_ms: number; end_ms: number; speaker: string | null; text: string; snippet: string }[]>`
         SELECT ch.id, s.id AS session_id, s.title, t.id AS topic_id, t.name AS topic_name, ch.segment_from, ch.segment_to,
-               ch.start_ms, ch.end_ms, ch.speaker, ch.text, ts_headline('simple', ch.text, ${q}, ${HEADLINE}) AS snippet
+               ch.start_ms + tl.offset_ms AS start_ms, ch.end_ms + tl.offset_ms AS end_ms, ch.speaker, ch.text, ts_headline('simple', ch.text, ${q}, ${HEADLINE}) AS snippet
         FROM transcript_chunks ch
-        JOIN class_sessions s ON s.current_transcript_id = ch.transcript_id
+        JOIN session_timeline tl ON tl.transcript_id = ch.transcript_id
+        JOIN class_sessions s ON s.id = tl.session_id
         JOIN topics t ON t.id = s.topic_id
         WHERE ch.id = ANY (${chunkIds}::uuid[]) AND ${this.chunkFilter(filter)}`;
       for (const r of rows) {
@@ -145,10 +150,11 @@ export class PostgresHybridIndex implements SearchIndex {
     }
     for (const [transcriptId, idx] of segments) {
       const rows = await this.prisma.db.$queryRaw<{ session_id: string; title: string; topic_id: string; topic_name: string; idx: number; start_ms: number; end_ms: number; speaker: string | null; text: string; snippet: string }[]>`
-        SELECT s.id AS session_id, s.title, t.id AS topic_id, t.name AS topic_name, g.idx, g.start_ms, g.end_ms, g.speaker, g.text,
+        SELECT s.id AS session_id, s.title, t.id AS topic_id, t.name AS topic_name, g.idx, g.start_ms + tl.offset_ms AS start_ms, g.end_ms + tl.offset_ms AS end_ms, g.speaker, g.text,
                ts_headline('spanish', g.text, websearch_to_tsquery('spanish', buscore_unaccent(${highlight})), ${HEADLINE}) AS snippet
         FROM transcript_segments g
-        JOIN class_sessions s ON s.current_transcript_id = g.transcript_id
+        JOIN session_timeline tl ON tl.transcript_id = g.transcript_id
+        JOIN class_sessions s ON s.id = tl.session_id
         JOIN topics t ON t.id = s.topic_id JOIN categories c ON c.id = t.category_id
         WHERE g.transcript_id = ${transcriptId}::uuid AND g.idx = ${Number(idx)} AND ${this.sessionFilter(filter)}`;
       const r = rows[0];

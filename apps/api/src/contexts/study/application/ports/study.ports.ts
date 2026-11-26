@@ -17,7 +17,8 @@ export interface TranscriptForCards {
 /** Read model over transcripts and concepts (ACL: study never imports other contexts' infra). */
 export interface StudySource {
   transcriptForJob(audioJobId: string, attempt: number): Promise<TranscriptForCards | null>;
-  currentTranscript(sessionId: string): Promise<TranscriptForCards | null>;
+  /** Current transcript of every audio of the class, in timeline order. */
+  currentTranscriptIds(sessionId: string): Promise<string[]>;
   transcriptById(transcriptId: string): Promise<TranscriptForCards | null>;
   /** VERIFIED concepts with grounded mentions (≥ 0.8) in this transcript, best mentions first. */
   concepts(transcriptId: string): Promise<ConceptForCards[]>;
@@ -26,6 +27,8 @@ export interface StudySource {
 export interface StoredCardInput extends CardDraft {
   readonly origin: 'DETERMINISTIC' | 'AI';
   readonly aiRunId: string | null;
+  /** Transcript the quote time is relative to (the class offset is added on read). */
+  readonly quoteTranscriptId: string | null;
 }
 
 export interface QueueCard {

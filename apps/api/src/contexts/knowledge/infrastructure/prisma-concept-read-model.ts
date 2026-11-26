@@ -41,9 +41,10 @@ export class PrismaConceptReadModel implements ConceptReadModel {
   private visibleMentions(alias: string, filter: Omit<ConceptFilter, 'limit'>): Prisma.Sql {
     const m = Prisma.raw(alias);
     return Prisma.sql`
-      SELECT ${m}.*, s.id AS session_id, s.title AS session_title, t.id AS topic_id, t.name AS topic_name
+      SELECT ${m}.*, tl.offset_ms, s.id AS session_id, s.title AS session_title, t.id AS topic_id, t.name AS topic_name
       FROM concept_mentions ${m}
-      JOIN class_sessions s ON s.current_transcript_id = ${m}.transcript_id
+      JOIN session_timeline tl ON tl.transcript_id = ${m}.transcript_id
+      JOIN class_sessions s ON s.id = tl.session_id
       JOIN topics t ON t.id = s.topic_id
       JOIN categories cat ON cat.id = t.category_id
       WHERE ${m}.grounding_score >= ${filter.minGrounding} AND ${categoryScopeSql(Prisma.sql`cat.path`, filter.scope)}
@@ -93,14 +94,14 @@ export class PrismaConceptReadModel implements ConceptReadModel {
     const concept = await this.prisma.db.concept.findUniqueOrThrow({ where: { id }, select: { partNumbers: true, reviewedAt: true, aliases: { select: { alias: true }, orderBy: { alias: 'asc' } } } });
     const mentions = await this.prisma.db.$queryRaw<{ session_id: string; session_title: string; topic_id: string; topic_name: string; segment_from: number; start_ms: number; quote: string; grounding_score: number }[]>`
       WITH vm AS (${this.visibleMentions('m', filter)})
-      SELECT session_id, session_title, topic_id, topic_name, segment_from, start_ms, quote, grounding_score
-      FROM vm WHERE concept_id = ${id}::uuid ORDER BY session_title, start_ms LIMIT 200`;
+      SELECT session_id, session_title, topic_id, topic_name, segment_from, start_ms + offset_ms AS start_ms, quote, grounding_score
+      FROM vm WHERE concept_id = ${id}::uuid ORDER BY session_title, start_ms + offset_ms LIMIT 200`;
     const relations = await this.prisma.db.$queryRaw<{ type: RelationType; direction: 'OUT' | 'IN'; status: ConceptStatus; other_id: string; other_name: string; other_kind: ConceptKind }[]>`
       WITH vm AS (${this.visibleMentions('m', filter)})
       SELECT DISTINCT ON (r.type, other.id) r.type, CASE WHEN r.from_concept_id = ${id}::uuid THEN 'OUT' ELSE 'IN' END AS direction,
              r.status, other.id AS other_id, other.canonical_name AS other_name, other.kind AS other_kind
       FROM concept_relations r
-      JOIN class_sessions s ON s.current_transcript_id = r.transcript_id
+      JOIN session_timeline tl ON tl.transcript_id = r.transcript_id
       JOIN concepts other ON other.id = CASE WHEN r.from_concept_id = ${id}::uuid THEN r.to_concept_id ELSE r.from_concept_id END
       WHERE (r.from_concept_id = ${id}::uuid OR r.to_concept_id = ${id}::uuid)
         AND r.status = ANY (${[...filter.statuses]}::"ConceptStatus"[])
@@ -110,10 +111,10 @@ export class PrismaConceptReadModel implements ConceptReadModel {
       ORDER BY r.type, other.id, r.status`;
     const measurements = await this.prisma.db.$queryRaw<{ subject: string; quantity: string; value: number; unit: string; condition: string | null; session_id: string; start_ms: number }[]>`
       WITH vm AS (${this.visibleMentions('m', filter)})
-      SELECT x.subject, x.quantity, x.value, x.unit, x.condition, s.id AS session_id, x.start_ms
-      FROM measurements x JOIN class_sessions s ON s.current_transcript_id = x.transcript_id
+      SELECT x.subject, x.quantity, x.value, x.unit, x.condition, tl.session_id, x.start_ms + tl.offset_ms AS start_ms
+      FROM measurements x JOIN session_timeline tl ON tl.transcript_id = x.transcript_id
       WHERE x.concept_id = ${id}::uuid AND EXISTS (SELECT 1 FROM vm WHERE vm.transcript_id = x.transcript_id)
-      ORDER BY x.start_ms LIMIT 50`;
+      ORDER BY tl.session_id, start_ms LIMIT 50`;
 
     return {
       ...toSummary(summary),

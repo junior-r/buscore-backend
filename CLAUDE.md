@@ -226,6 +226,21 @@ error) behind `CaptchaGuard` on `POST /auth/sign-in` and `POST /auth/invites/:to
 web clients (`captchaToken` in the body; `client: 'mobile'` is not challenged, rate limit only).
 `GET /api/v1/auth/config` returns `turnstileSiteKey` (null = off). Site key and secret must be set
 together or the api refuses to start. `/files/*` and `/api/v1/events` are never challenged.
+Multi-audio classes (case 1): a class session has ordered audio assets (`audio_assets.position`,
+`current_transcript_id` per asset; `class_sessions.current_transcript_id` is gone). The SQL view
+`session_timeline(session_id, asset_id, position, transcript_id, offset_ms, duration_ms)` gives
+each part's offset in the class (sum of the durations before it); every read that returns times
+(search, concepts, measurements, cards via `study_cards.quote_transcript_id`, diagrams, the merged
+transcript) adds `offset_ms`, so reordering never reindexes. Writes: `POST /api/v1/sessions`
+(empty DRAFT class), tus metadata `sessionId` (append; owner or `content:write`,
+`canChangeSession`), `PUT /api/v1/sessions/:id/assets/order {assetIds, version}` (409
+`TIMELINE_CONFLICT`, 422 `TIMELINE_MISMATCH`), `DELETE /api/v1/sessions/:id/assets/:assetId` (409
+`ASSET_BUSY` while its job runs). Each change writes outbox `SessionTimelineChanged` →
+`requestMedia` (monotonic `media_requested`) → BullMQ `session-media` → `RebuildSessionMedia`
+(one part: its own files; more: media-worker `POST /v1/concat` → `sessions/<id>/v<n>/`), applied
+only if newer than `media_version`; SSE `session.timeline.updated` (`order` / `media`). Audio and
+peaks endpoints serve the class audio (fallback: first prepared part). Removed parts keep their
+files on disk (cleanup not automated yet).
 
 Read-side rules: list/search queries filter by `accessScope(...)` inside SQL with
 `shared-kernel/infrastructure/prisma/category-scope.sql.ts` (subtree: `path <@ granted.path`);
