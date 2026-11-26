@@ -1,4 +1,4 @@
-import { Body, Controller, HttpCode, HttpStatus, Inject, Param, Post, Req, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Inject, Param, Post, Req, Res, UseGuards } from '@nestjs/common';
 import { ApiCookieAuth, ApiNoContentResponse, ApiTags } from '@nestjs/swagger';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
@@ -7,6 +7,7 @@ import { AUTH_COOKIE_SETTINGS, REFRESH_COOKIE, type AuthCookieSettings } from '.
 import { assertCsrf } from '../../../platform/auth-guards/csrf';
 import { Public } from '../../../platform/auth-guards/decorators';
 import { ProblemException } from '../../../platform/http/problem.exception';
+import { CAPTCHA_VERIFIER, type CaptchaVerifier } from '../application/ports/captcha-verifier.port';
 import { AcceptInvite } from '../application/use-cases/accept-invite.use-case';
 import { RefreshSession } from '../application/use-cases/refresh-session.use-case';
 import type { IssuedSession } from '../application/use-cases/session-issuer';
@@ -14,12 +15,14 @@ import { SignIn } from '../application/use-cases/sign-in.use-case';
 import { SignOut } from '../application/use-cases/sign-out.use-case';
 import {
   AcceptedInviteDto,
+  AuthConfigDto,
   AcceptInviteDto,
   InviteTokenParamDto,
   RefreshDto,
   SessionDto,
   SignInDto,
 } from './identity.schemas';
+import { CaptchaGuard } from './captcha.guard';
 import { clearSessionCookies, setSessionCookies } from './session-cookies';
 
 type TokenSource = { kind: 'body' | 'cookie'; token: string } | null;
@@ -35,10 +38,18 @@ export class AuthController {
     private readonly signOut: SignOut,
     private readonly acceptInvite: AcceptInvite,
     @Inject(AUTH_COOKIE_SETTINGS) private readonly cookies: AuthCookieSettings,
+    @Inject(CAPTCHA_VERIFIER) private readonly captcha: CaptchaVerifier,
   ) {}
+
+  @Get('config')
+  @ZodResponse({ status: 200, type: AuthConfigDto, description: 'Public settings for the sign-in and invite forms' })
+  getConfig(): AuthConfigDto {
+    return { turnstileSiteKey: this.captcha.siteKey };
+  }
 
   @Post('sign-in')
   @HttpCode(HttpStatus.OK)
+  @UseGuards(CaptchaGuard)
   @ZodResponse({ status: 200, type: SessionDto, description: 'Signed in. Web: Set-Cookie; mobile: tokens in the body.' })
   async postSignIn(@Body() body: SignInDto, @Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<SessionDto> {
     const session = await this.signIn.execute({ email: body.email, password: body.password, deviceLabel: body.deviceLabel, ip: req.ip });
@@ -72,6 +83,7 @@ export class AuthController {
   }
 
   @Post('invites/:token/accept')
+  @UseGuards(CaptchaGuard)
   @ZodResponse({ status: 201, type: AcceptedInviteDto, description: 'Account created; sign in next' })
   async postAcceptInvite(@Param() params: InviteTokenParamDto, @Body() body: AcceptInviteDto, @Req() req: Request): Promise<AcceptedInviteDto> {
     return this.acceptInvite.execute({ token: params.token, displayName: body.displayName, password: body.password, ip: req.ip });

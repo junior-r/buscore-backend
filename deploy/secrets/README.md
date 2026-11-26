@@ -14,6 +14,7 @@ One file per secret, mounted as Docker secrets. Everything here except this READ
 | `avra_live_token.txt` | `avra_…` token, scope `live:transcribe` | Avra web UI → API tokens (`buscore-live`), no webhook |
 | `openrouter_api_key.txt` | OpenRouter key | openrouter.ai → Keys. **Do not buy credits** (D-19). Set a $0 credit limit on the key. |
 | `claude_oauth_token.txt` | Subscription OAuth token | `claude setup-token` on the owner's machine. **Never** an `ANTHROPIC_API_KEY` (D-22). Keep extra usage disabled in the Claude account. |
+| `turnstile_secret.txt` | Cloudflare Turnstile **secret key** (may be empty: CAPTCHA off) | Cloudflare dashboard → Turnstile → Add widget (free): hostname `buscore.juniorz.dev`, mode Managed. Paste the secret key here and the site key into `deploy/.env` `TURNSTILE_SITE_KEY` |
 | `cloudflared_token.txt` | Tunnel token | Cloudflare Zero Trust → Tunnels (free plan) |
 
 Permissions: `chmod 700 deploy/secrets && chmod 600 deploy/secrets/*.txt deploy/secrets/*.pem`. The

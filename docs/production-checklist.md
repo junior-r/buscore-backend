@@ -48,6 +48,7 @@ unset pw
 openssl rand -hex 32 > internal_token.txt
 openssl rand -hex 32 > download_link_secret.txt
 openssl genpkey -algorithm ed25519 -out jwt_private_key.pem
+: > turnstile_secret.txt   # Turnstile: paste the secret key later (empty = CAPTCHA off)
 chmod 600 *.txt *.pem
 mkdir -m 700 ../backups
 ```

@@ -70,6 +70,12 @@ export const envSchema = z.object({
   APK_LINK_TTL_SEC: z.coerce.number().int().min(30).max(3600).default(300),
   /** HMAC key for download links. Required in production; random per boot elsewhere. */
   DOWNLOAD_LINK_SECRET_FILE: z.string().optional(),
+  /**
+   * Cloudflare Turnstile (free) on web sign-in and invite acceptance. Public site key here, secret in
+   * TURNSTILE_SECRET_FILE. Both empty = no CAPTCHA (development); one without the other = refuse to start.
+   */
+  TURNSTILE_SITE_KEY: z.string().trim().max(200).default(''),
+  TURNSTILE_SECRET_FILE: z.string().optional(),
 
   AVRA_BASE_URL: z.url().default('https://avra.juniorz.dev'),
   AVRA_TUS_URL: z.url().default('https://avra.juniorz.dev/files/'),

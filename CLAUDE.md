@@ -220,6 +220,12 @@ token `AVRA_LIVE_TOKEN_FILE`) → answer → `speakable()` pronunciation lexicon
 `LIVE_ENGINE_UNAVAILABLE` → client STT + `/qa/ask`), `POST /api/v1/voice/speak`,
 `GET /api/v1/voice/audio/:id` (all need `voice:use`).
 
+Human check (Turnstile, free): `CaptchaVerifier` port (identity) → `TurnstileCaptchaVerifier`
+(siteverify, 10 s timeout; disabled while `TURNSTILE_SECRET_FILE` is empty; fails closed on any
+error) behind `CaptchaGuard` on `POST /auth/sign-in` and `POST /auth/invites/:token/accept` for
+web clients (`captchaToken` in the body; `client: 'mobile'` is not challenged, rate limit only).
+`GET /api/v1/auth/config` returns `turnstileSiteKey` (null = off). Site key and secret must be set
+together or the api refuses to start. `/files/*` and `/api/v1/events` are never challenged.
 Multi-audio classes (case 1): a class session has ordered audio assets (`audio_assets.position`,
 `current_transcript_id` per asset; `class_sessions.current_transcript_id` is gone). The SQL view
 `session_timeline(session_id, asset_id, position, transcript_id, offset_ms, duration_ms)` gives
