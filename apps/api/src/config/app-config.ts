@@ -13,6 +13,7 @@ export interface Secrets {
   readonly openRouterApiKey?: string;
   readonly jwtPrivateKeyPem?: string;
   readonly downloadLinkSecret?: string;
+  readonly turnstileSecret?: string;
 }
 
 export interface AppConfig {

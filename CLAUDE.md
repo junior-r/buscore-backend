@@ -220,6 +220,13 @@ token `AVRA_LIVE_TOKEN_FILE`) → answer → `speakable()` pronunciation lexicon
 `LIVE_ENGINE_UNAVAILABLE` → client STT + `/qa/ask`), `POST /api/v1/voice/speak`,
 `GET /api/v1/voice/audio/:id` (all need `voice:use`).
 
+Human check (Turnstile, free): `CaptchaVerifier` port (identity) → `TurnstileCaptchaVerifier`
+(siteverify, 10 s timeout; disabled while `TURNSTILE_SECRET_FILE` is empty; fails closed on any
+error) behind `CaptchaGuard` on `POST /auth/sign-in` and `POST /auth/invites/:token/accept` for
+web clients (`captchaToken` in the body; `client: 'mobile'` is not challenged, rate limit only).
+`GET /api/v1/auth/config` returns `turnstileSiteKey` (null = off). Site key and secret must be set
+together or the api refuses to start. `/files/*` and `/api/v1/events` are never challenged.
+
 Read-side rules: list/search queries filter by `accessScope(...)` inside SQL with
 `shared-kernel/infrastructure/prisma/category-scope.sql.ts` (subtree: `path <@ granted.path`);
 single-item reads check CASL and answer NOT_FOUND for hidden items. Media is only served through
