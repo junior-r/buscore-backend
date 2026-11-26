@@ -68,6 +68,8 @@ export const envSchema = z.object({
   ).default([]),
   /** Lifetime of signed download links. */
   APK_LINK_TTL_SEC: z.coerce.number().int().min(30).max(3600).default(300),
+  /** Published APKs kept per channel; older ones are archived and their files deleted (min 1: the latest is never removed). */
+  APK_RETAIN_PER_CHANNEL: z.coerce.number().int().min(1).max(50).default(3),
   /** HMAC key for download links. Required in production; random per boot elsewhere. */
   DOWNLOAD_LINK_SECRET_FILE: z.string().optional(),
   /**

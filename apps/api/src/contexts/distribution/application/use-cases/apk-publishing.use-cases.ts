@@ -16,10 +16,12 @@ import {
 import {
   APK_INSPECTOR,
   APK_RELEASES,
+  APK_RETENTION,
   APK_STORE,
   ApkUnreadable,
   PUBLISH_POLICY,
   type ApkInspector,
+  type ApkRetention,
   type ApkReleaseRepository,
   type ApkStore,
 } from '../ports/distribution.ports';
@@ -32,6 +34,40 @@ export interface PublishInput {
   readonly minSupportedVersionCode?: number;
   readonly maxBytes: number;
   readonly ip?: string;
+  /** For the audit log: a person's session or a CI deploy token. */
+  readonly via?: 'session' | 'deploy-token';
+}
+
+/**
+ * Keeps the newest N published APKs per channel (APK_RETAIN_PER_CHANNEL, default 3): older ones are
+ * archived (hidden from the portal and the updater) and their files deleted. The newest release is
+ * never touched (N ≥ 1). Audited per release as `apk.archived`.
+ */
+@Injectable()
+export class RetainLatestApks {
+  constructor(
+    @Inject(APK_RELEASES) private readonly releases: ApkReleaseRepository,
+    @Inject(APK_STORE) private readonly store: ApkStore,
+    @Inject(APK_RETENTION) private readonly retention: ApkRetention,
+    @Inject(AUDIT_LOG) private readonly audit: AuditLog,
+    @Inject(CLOCK) private readonly clock: Clock,
+  ) {}
+
+  async execute(channel: ApkChannel, actorId: string | null, ip?: string): Promise<number> {
+    const archived = await this.releases.archiveBeyond(channel, Math.max(1, this.retention.keepPerChannel), this.clock.now());
+    for (const r of archived) {
+      if (r.filePath) await this.store.remove(r.filePath);
+      await this.audit.record({
+        actorId,
+        action: 'apk.archived',
+        targetType: 'ApkRelease',
+        targetId: r.id,
+        metadata: { channel, versionCode: r.versionCode, keep: this.retention.keepPerChannel, fileDeleted: r.filePath !== null },
+        ip,
+      });
+    }
+    return archived.length;
+  }
 }
 
 /**
@@ -49,6 +85,7 @@ export class PublishApk {
     @Inject(AUDIT_LOG) private readonly audit: AuditLog,
     @Inject(ID_GENERATOR) private readonly ids: IdGenerator,
     @Inject(CLOCK) private readonly clock: Clock,
+    private readonly retention: RetainLatestApks,
   ) {}
 
   async execute(actor: Principal, input: PublishInput): Promise<ApkRelease> {
@@ -115,9 +152,10 @@ export class PublishApk {
       action: 'apk.published',
       targetType: 'ApkRelease',
       targetId: id,
-      metadata: { channel: input.channel, versionCode: inspection.versionCode, sha256: saved.sha256 },
+      metadata: { channel: input.channel, versionCode: inspection.versionCode, sha256: saved.sha256, via: input.via ?? 'session' },
       ip: input.ip,
     });
+    await this.retention.execute(input.channel, actor.userId, input.ip);
     return { ...release, createdAt: now };
   }
 

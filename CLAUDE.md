@@ -128,6 +128,16 @@ upload is admin-only. Config: `APK_PACKAGE_NAME`, `APK_SIGNING_CERT_SHA256` (csv
 normalized), `APK_DIR`. Media-worker APK inspection uses `avast/apkverifier` + `avast/apkparser`
 (**LGPL-3.0**, linked unmodified). Dev: `../dev.sh up` pins the cert in
 `mobile/.dev/release-cert-sha256` (throwaway dev keystore from `mobile/scripts/dev-keystore.sh`).
+CI publishing (case 7): **deploy tokens** (`deploy_tokens`, identity) are revocable machine
+credentials, today only scope `apk:publish`: `Authorization: Deploy bcdeploy_…`, stored as
+SHA-256, owner-only `POST|GET /api/v1/admin/deploy-tokens`, `DELETE …/:id` (revokes at once). The
+token acts as its creator narrowed to its scopes (`deployPrincipal`: no roles, no grants) and is
+accepted **only** on routes marked `@AllowDeployToken()` (today the APK upload); anywhere else
+401. Retention: after each publish `RetainLatestApks` keeps the newest `APK_RETAIN_PER_CHANNEL`
+(default 3, min 1) PUBLISHED per channel; older ones become `ARCHIVED` (`archived_at`, file
+deleted, audit `apk.archived`) in one statement. The newest release is never archived; withdrawn
+releases are not part of the window. Downloads stay portal-only (signed links); CI publishes no
+public release asset.
 
 Phase 3 state (knowledge, hybrid search, AI gateway):
 - `contexts/ai-gateway`: `LlmRouter` (implements `STRUCTURED_GENERATOR` + `TEXT_GENERATOR`) walks

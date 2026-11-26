@@ -60,6 +60,22 @@ export class PrismaApkReleases implements ApkReleaseRepository {
     await this.prisma.db.apkRelease.update({ where: { id }, data: changes, select: { id: true } });
   }
 
+  async archiveBeyond(channel: ApkChannel, keep: number, at: Date): Promise<{ id: string; versionCode: number | null; filePath: string | null }[]> {
+    if (keep < 1) throw new Error('keep must be >= 1: the latest release is never archived');
+    // One statement: the newest `keep` stay; the rest flip to ARCHIVED and hand back their files.
+    return this.prisma.db.$queryRaw<{ id: string; versionCode: number | null; filePath: string | null }[]>`
+      WITH old AS (
+        SELECT id, file_path FROM apk_releases
+        WHERE channel = ${channel}::"ApkChannel" AND status = 'PUBLISHED'
+        ORDER BY version_code DESC NULLS LAST, published_at DESC
+        OFFSET ${keep}
+        FOR UPDATE
+      )
+      UPDATE apk_releases r SET status = 'ARCHIVED', archived_at = ${at}, file_path = NULL, updated_at = ${at}
+      FROM old WHERE r.id = old.id
+      RETURNING r.id::text AS id, r.version_code AS "versionCode", old.file_path AS "filePath"`;
+  }
+
   async recordDownload(entry: { id: string; releaseId: string; userId: string; ip?: string }): Promise<void> {
     await this.prisma.db.apkDownload.create({ data: { ...entry, ip: entry.ip ?? null }, select: { id: true } });
   }

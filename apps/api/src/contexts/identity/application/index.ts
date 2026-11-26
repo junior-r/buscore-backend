@@ -4,6 +4,7 @@
  */
 export { asSubject, buildAbility, type Action, type AppAbility, type SubjectType } from './authorization/ability';
 export { Authenticate, type Authenticated } from './use-cases/authenticate.use-case';
+export { AuthenticateDeployToken } from './use-cases/deploy-tokens.use-cases';
 export type { Principal, AccessScope } from '../domain/principal';
 export { accessScope } from '../domain/principal';
 export type { Permission } from '../domain/permission';
