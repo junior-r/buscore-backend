@@ -50,8 +50,13 @@ export class PrismaStudySource implements StudySource {
     return this.load(Prisma.sql`tr.audio_job_id = ${audioJobId}::uuid AND tr.attempt = ${attempt}`);
   }
 
-  currentTranscript(sessionId: string): Promise<TranscriptForCards | null> {
-    return this.load(Prisma.sql`s.id = ${sessionId}::uuid AND tr.id = s.current_transcript_id`);
+  async currentTranscriptIds(sessionId: string): Promise<string[]> {
+    const rows = await this.prisma.db.audioAsset.findMany({
+      where: { sessionId, currentTranscriptId: { not: null } },
+      orderBy: [{ position: 'asc' }, { id: 'asc' }],
+      select: { currentTranscriptId: true },
+    });
+    return rows.map((r) => r.currentTranscriptId!);
   }
 
   transcriptById(transcriptId: string): Promise<TranscriptForCards | null> {
@@ -156,6 +161,7 @@ export class PrismaCardStore implements CardStore {
         back: c.back,
         quote: c.quote,
         quoteStartMs: c.quoteStartMs,
+        quoteTranscriptId: c.quoteTranscriptId,
         dedupKey: c.dedupKey,
         aiRunId: c.aiRunId,
       })),
@@ -172,15 +178,16 @@ export class PrismaCardStore implements CardStore {
       JOIN concepts k ON k.id = sc.concept_id AND k.status = 'VERIFIED'
       JOIN class_sessions s ON s.id = sc.session_id
       JOIN topics t ON t.id = s.topic_id JOIN categories c ON c.id = t.category_id
+      LEFT JOIN session_timeline tl ON tl.transcript_id = sc.quote_transcript_id
       WHERE sc.status = 'ACTIVE' AND ${categoryScopeSql(Prisma.sql`c.path`, scope)}
         AND ${topicId ? Prisma.sql`s.topic_id = ${topicId}::uuid` : Prisma.sql`TRUE`}`;
     const select = Prisma.sql`
       SELECT sc.id, sc.concept_id, k.canonical_name AS concept_name, sc.type, sc.front, sc.back, sc.session_id, s.title AS session_title,
-             sc.quote, sc.quote_start_ms, cs.due, cs.stability, cs.difficulty, cs.scheduled_days, cs.learning_steps, cs.reps, cs.lapses, cs.state, cs.last_review`;
+             sc.quote, sc.quote_start_ms + COALESCE(tl.offset_ms, 0) AS quote_start_ms, cs.due, cs.stability, cs.difficulty, cs.scheduled_days, cs.learning_steps, cs.reps, cs.lapses, cs.state, cs.last_review`;
     const dueRows = await this.prisma.db.$queryRaw<QueueRow[]>`${select} ${cards} AND cs.due <= ${until} ORDER BY cs.due LIMIT ${limit}`;
     const newRows = await this.prisma.db.$queryRaw<QueueRow[]>`
       ${select} ${cards} AND cs.card_id IS NULL
-      ORDER BY sc.session_id, sc.quote_start_ms NULLS LAST, sc.type, sc.created_at
+      ORDER BY sc.session_id, sc.quote_start_ms + COALESCE(tl.offset_ms, 0) NULLS LAST, sc.type, sc.created_at
       LIMIT ${Math.max(0, Math.min(newLimit, limit - dueRows.length))}`;
     const [counts] = await this.prisma.db.$queryRaw<{ due_count: number; new_count: number }[]>`
       SELECT count(*) FILTER (WHERE cs.due <= ${until})::int AS due_count, count(*) FILTER (WHERE cs.card_id IS NULL)::int AS new_count ${cards}`;

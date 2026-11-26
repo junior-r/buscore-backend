@@ -221,19 +221,26 @@ enum AudioSource {
 }
 
 model ClassSession {
-  id                  String        @id @db.Uuid
-  topicId             String        @map("topic_id") @db.Uuid
-  ownerId             String        @map("owner_id") @db.Uuid
-  title               String        @db.VarChar(200)
-  heldOn              DateTime?     @map("held_on") @db.Date
-  language            String        @default("es") @db.VarChar(10)
-  durationSec         Float?        @map("duration_sec")
-  status              SessionStatus @default(DRAFT)
-  currentTranscriptId String?       @map("current_transcript_id") @db.Uuid
-  createdAt           DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt           DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
-  topic               Topic         @relation(fields: [topicId], references: [id], onDelete: Restrict)
-  assets              AudioAsset[]
+  id              String        @id @db.Uuid
+  topicId         String        @map("topic_id") @db.Uuid
+  ownerId         String        @map("owner_id") @db.Uuid
+  title           String        @db.VarChar(200)
+  heldOn          DateTime?     @map("held_on") @db.Date
+  language        String        @default("es") @db.VarChar(10)
+  durationSec     Float?        @map("duration_sec")
+  status          SessionStatus @default(DRAFT)
+  /// Bumped on every add / reorder / delete of audio (optimistic concurrency for reordering).
+  timelineVersion Int           @default(0) @map("timeline_version")
+  /// Concatenated class audio + peaks for `mediaVersion` (rebuilt by the media-worker).
+  playbackPath    String?       @map("playback_path")
+  peaksPath       String?       @map("peaks_path")
+  mediaVersion    Int           @default(-1) @map("media_version")
+  /// Last rebuild requested; a rebuild only applies if it is newer than `mediaVersion`.
+  mediaRequested  Int           @default(0) @map("media_requested")
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  topic           Topic         @relation(fields: [topicId], references: [id], onDelete: Restrict)
+  assets          AudioAsset[]
 
   @@index([topicId])
   @@map("class_sessions")
@@ -242,28 +249,33 @@ model ClassSession {
 /// BusCore's own copy of the audio (Avra deletes media after transcription). Paths are relative
 /// to the media volume: "<audioJobId>/transcription.ogg".
 model AudioAsset {
-  id                String       @id @db.Uuid
-  sessionId         String       @map("session_id") @db.Uuid
-  ownerId           String       @map("owner_id") @db.Uuid
-  originalPath      String       @map("original_path")
-  playbackPath      String?      @map("playback_path")
-  transcriptionPath String?      @map("transcription_path")
-  peaksPath         String?      @map("peaks_path")
-  mimeType          String       @map("mime_type") @db.VarChar(100)
-  originalFilename  String       @map("original_filename") @db.VarChar(255)
-  sizeBytes         BigInt       @map("size_bytes")
-  transcriptionSize BigInt?      @map("transcription_size")
-  sha256            String?      @db.Char(64)
-  declaredSha256    String?      @map("declared_sha256") @db.Char(64)
-  durationSec       Float?       @map("duration_sec")
-  recordedAt        DateTime?    @map("recorded_at") @db.Timestamptz(3)
-  source            AudioSource
-  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt         DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
-  session           ClassSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  jobs              AudioJob[]
+  id                  String       @id @db.Uuid
+  sessionId           String       @map("session_id") @db.Uuid
+  ownerId             String       @map("owner_id") @db.Uuid
+  originalPath        String       @map("original_path")
+  playbackPath        String?      @map("playback_path")
+  transcriptionPath   String?      @map("transcription_path")
+  peaksPath           String?      @map("peaks_path")
+  mimeType            String       @map("mime_type") @db.VarChar(100)
+  originalFilename    String       @map("original_filename") @db.VarChar(255)
+  sizeBytes           BigInt       @map("size_bytes")
+  transcriptionSize   BigInt?      @map("transcription_size")
+  sha256              String?      @db.Char(64)
+  declaredSha256      String?      @map("declared_sha256") @db.Char(64)
+  durationSec         Float?       @map("duration_sec")
+  recordedAt          DateTime?    @map("recorded_at") @db.Timestamptz(3)
+  source              AudioSource
+  /// Order inside the class (0-based); offsets come from the session_timeline view.
+  position            Int          @default(0)
+  currentTranscriptId String?      @map("current_transcript_id") @db.Uuid
+  createdAt           DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  session             ClassSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  currentTranscript   Transcript?  @relation("AssetCurrentTranscript", fields: [currentTranscriptId], references: [id], onDelete: SetNull)
+  jobs                AudioJob[]
 
   @@index([ownerId, sha256])
+  @@index([sessionId, position])
   @@map("audio_assets")
 }
 
@@ -349,6 +361,8 @@ model Transcript {
   createdAt   DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
   segments    TranscriptSegment[]
   chunks      TranscriptChunk[]
+  currentFor  AudioAsset[]        @relation("AssetCurrentTranscript")
+  cards       StudyCard[]         @relation("CardQuoteTranscript")
   windows     ExtractionWindow[]
 
   @@unique([audioJobId, attempt])
@@ -811,23 +825,26 @@ enum CardStatus {
 }
 
 model StudyCard {
-  id           String      @id @db.Uuid
-  conceptId    String      @map("concept_id") @db.Uuid
+  id                String      @id @db.Uuid
+  conceptId         String      @map("concept_id") @db.Uuid
   /// Lecture the card comes from (RBAC: readers of its category).
-  sessionId    String      @map("session_id") @db.Uuid
-  type         CardType
-  origin       CardOrigin
-  front        String
-  back         String
-  quote        String?
-  quoteStartMs Int?        @map("quote_start_ms")
-  status       CardStatus  @default(ACTIVE)
+  sessionId         String      @map("session_id") @db.Uuid
+  type              CardType
+  origin            CardOrigin
+  front             String
+  back              String
+  quote             String?
+  quoteStartMs      Int?        @map("quote_start_ms")
+  /// Transcript `quoteStartMs` is relative to (the class offset is added on read).
+  quoteTranscriptId String?     @map("quote_transcript_id") @db.Uuid
+  quoteTranscript   Transcript? @relation("CardQuoteTranscript", fields: [quoteTranscriptId], references: [id], onDelete: SetNull)
+  status            CardStatus  @default(ACTIVE)
   /// sha256(concept | type | folded front): regenerating never duplicates a card.
-  dedupKey     String      @unique @map("dedup_key") @db.Char(64)
-  aiRunId      String?     @map("ai_run_id") @db.Uuid
-  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
-  states       CardState[]
-  reviews      ReviewLog[]
+  dedupKey          String      @unique @map("dedup_key") @db.Char(64)
+  aiRunId           String?     @map("ai_run_id") @db.Uuid
+  createdAt         DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  states            CardState[]
+  reviews           ReviewLog[]
 
   @@index([sessionId])
   @@index([conceptId])

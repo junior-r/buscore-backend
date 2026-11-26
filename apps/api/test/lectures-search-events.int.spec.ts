@@ -89,7 +89,7 @@ describe('Sessions, transcripts, FTS and SSE (integration)', () => {
           segments: { create: segments.map((text, idx) => ({ idx, startMs: idx * 5000, endMs: idx * 5000 + 4800, speaker: 'Profesor', text })) },
         },
       });
-      await prisma.classSession.update({ where: { id: sessionId }, data: { currentTranscriptId: transcriptId } });
+      await prisma.audioAsset.updateMany({ where: { sessionId }, data: { currentTranscriptId: transcriptId } });
     }
     return { sessionId, jobId };
   };
