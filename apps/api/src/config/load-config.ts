@@ -80,7 +80,11 @@ export function loadConfig(raw: NodeJS.ProcessEnv = process.env, read: ReadFile 
     openRouterApiKey: readSecret(env.OPENROUTER_API_KEY_FILE, 'OPENROUTER_API_KEY_FILE', read),
     jwtPrivateKeyPem: readSecret(env.JWT_PRIVATE_KEY_FILE, 'JWT_PRIVATE_KEY_FILE', read),
     downloadLinkSecret: readSecret(env.DOWNLOAD_LINK_SECRET_FILE, 'DOWNLOAD_LINK_SECRET_FILE', read),
+    turnstileSecret: readSecret(env.TURNSTILE_SECRET_FILE, 'TURNSTILE_SECRET_FILE', read),
   };
+  if (!env.TURNSTILE_SITE_KEY !== !secrets.turnstileSecret) {
+    throw new ConfigError('Turnstile: set both TURNSTILE_SITE_KEY and the secret in TURNSTILE_SECRET_FILE, or neither');
+  }
   assertProductionSecrets(env, secrets);
 
   const providers = enabledProviders(env);

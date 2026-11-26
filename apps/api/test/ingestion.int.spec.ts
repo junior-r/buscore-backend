@@ -260,8 +260,8 @@ describe('Catalog + ingestion + Avra adapter (integration)', () => {
         [0, 1500, 'Profesor'],
         [1500, 3000, 'Profesor'],
       ]);
-      const session = await prisma.classSession.findFirstOrThrow({ where: { assets: { some: { jobs: { some: { id } } } } } });
-      expect(session.currentTranscriptId).toBe(transcript.id);
+      const asset = await prisma.audioAsset.findFirstOrThrow({ where: { jobs: { some: { id } } } });
+      expect(asset.currentTranscriptId).toBe(transcript.id);
       await eventually(async () => (await prisma.outboxEvent.count({ where: { aggregateId: id, publishedAt: null } })) === 0, 'outbox published');
     });
 
@@ -346,5 +346,56 @@ describe('Catalog + ingestion + Avra adapter (integration)', () => {
       expect(JSON.parse(res.text)).toMatchObject({ code: 'FORBIDDEN' });
       expect((await http.get('/api/v1/audio-jobs').set(auth(student)).expect(200)).body.items).toEqual([]);
     });
+  });
+
+  it('multi-audio classes: append by sessionId, global timeline, class audio, reorder and remove', async () => {
+    const created = await http.post('/api/v1/sessions').set(auth(ownerToken)).send({ topicId, title: 'Clase en partes' }).expect(201);
+    const sessionId = created.body.id as string;
+    expect(created.body.status).toBe('DRAFT');
+    expect(created.body.assets).toEqual([]);
+
+    const ids: string[] = [];
+    for (const name of ['parte-1.m4a', 'parte-2.m4a']) {
+      const started = await startUpload(ownerToken, { sessionId, filename: name });
+      const id = started.ChangeFileInfo!.ID;
+      await hook('post-finish', { ID: id, Size: 3_000_000 }).expect(200);
+      ids.push(id);
+    }
+    for (const id of ids) await waitFor(id, 'TRANSCRIPT_RECEIVED');
+
+    const detail = (await http.get(`/api/v1/sessions/${sessionId}`).set(auth(ownerToken)).expect(200)).body;
+    expect(detail.assets.map((a: { originalFilename: string; position: number; offsetMs: number }) => [a.originalFilename, a.position, a.offsetMs])).toEqual([
+      ['parte-1.m4a', 0, 0],
+      ['parte-2.m4a', 1, 3000],
+    ]);
+    expect(detail.durationSec).toBe(6);
+    const transcript = (await http.get(`/api/v1/sessions/${sessionId}/transcript`).set(auth(ownerToken)).expect(200)).body;
+    expect(transcript.segments.map((g: { idx: number; startMs: number }) => [g.idx, g.startMs])).toEqual([
+      [0, 0],
+      [1, 1500],
+      [2, 3000],
+      [3, 4500],
+    ]);
+
+    // Both parts prepared → the class audio is concatenated in order.
+    await eventually(async () => media.concats.some((c) => c.sessionId === sessionId && c.inputs.length === 2), 'class audio concat');
+    await eventually(async () => (await prisma.classSession.findUniqueOrThrow({ where: { id: sessionId } })).playbackPath?.startsWith(`sessions/${sessionId}/`) === true, 'class audio applied');
+
+    const [first, second] = detail.assets.map((a: { id: string }) => a.id) as [string, string];
+    const reordered = (
+      await http.put(`/api/v1/sessions/${sessionId}/assets/order`).set(auth(ownerToken)).send({ assetIds: [second, first], version: detail.timelineVersion }).expect(200)
+    ).body;
+    expect(reordered.assets.map((a: { id: string; offsetMs: number }) => [a.id, a.offsetMs])).toEqual([
+      [second, 0],
+      [first, 3000],
+    ]);
+    const stale = await http.put(`/api/v1/sessions/${sessionId}/assets/order`).set(auth(ownerToken)).send({ assetIds: [first, second], version: detail.timelineVersion }).expect(409);
+    expect(stale.body.code).toBe('TIMELINE_CONFLICT');
+    await http.put(`/api/v1/sessions/${sessionId}/assets/order`).set(auth(ownerToken)).send({ assetIds: [first], version: reordered.timelineVersion }).expect(422);
+    await eventually(async () => media.concats.filter((c) => c.sessionId === sessionId).at(-1)?.inputs[0]?.startsWith(ids[1]!) === true, 'rebuilt in the new order');
+
+    await http.delete(`/api/v1/sessions/${sessionId}/assets/${second}`).set(auth(ownerToken)).expect(204);
+    const after = (await http.get(`/api/v1/sessions/${sessionId}`).set(auth(ownerToken)).expect(200)).body;
+    expect(after.assets.map((a: { id: string; position: number; offsetMs: number }) => [a.id, a.position, a.offsetMs])).toEqual([[first, 0, 0]]);
   });
 });

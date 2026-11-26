@@ -4,7 +4,7 @@ import { ID_GENERATOR, type IdGenerator } from '../../../../shared-kernel/applic
 import { UNIT_OF_WORK, type UnitOfWork } from '../../../../shared-kernel/application/unit-of-work.port';
 import { CATALOG_QUERIES, type CatalogQueries } from '../../../catalog/application';
 import { asSubject, buildAbility, type Principal } from '../../../identity/application';
-import { LECTURE_REGISTRY, type AudioSource, type LectureRegistry } from '../../../lectures/application';
+import { canChangeSession, LECTURE_REGISTRY, type AudioSource, type LectureRegistry } from '../../../lectures/application';
 import { INGESTION_SETTINGS, type IngestionSettings } from '../ingestion.settings';
 import { JobTransitions } from '../job-transitions';
 import { AUDIO_JOB_REPOSITORY, type AudioJobRepository } from '../ports/audio-job.repository';
@@ -12,7 +12,10 @@ import { AUDIO_JOB_REPOSITORY, type AudioJobRepository } from '../ports/audio-jo
 /** tus metadata sent by web/mobile (PROJECT_PROPOSAL §6.3), already validated by presentation. */
 export interface UploadMetadata {
   readonly clientUploadId: string;
-  readonly topicId: string;
+  /** New class in this topic (null when appending). */
+  readonly topicId: string | null;
+  /** Append to this class instead of creating one. */
+  readonly sessionId: string | null;
   readonly filename: string;
   readonly filetype: string;
   readonly title: string;
@@ -42,7 +45,8 @@ const reject = (status: number, code: string, message: string, details?: Record<
 
 /**
  * tus `pre-create`: authorize, apply idempotency (clientUploadId) and content dedupe (sha256),
- * then create session + asset + AudioJob (UPLOADING) in one transaction. The tus upload id is
+ * then create session + asset (or append the asset to `sessionId`) + AudioJob (UPLOADING) in one
+ * transaction. The tus upload id is
  * set to the AudioJob id, like Avra does.
  */
 @Injectable()
@@ -63,12 +67,19 @@ export class StartAudioUpload {
     if (sizeBytes > this.settings.uploadMaxBytes) return reject(413, 'FILE_TOO_LARGE', 'The file is too large');
     if (!/^(audio|video)\//.test(meta.filetype)) return reject(415, 'UNSUPPORTED_FILE_TYPE', 'Only audio or video files');
 
-    const scope = await this.catalog.topicScope(meta.topicId);
-    const ability = buildAbility(actor, this.clock.now());
+    const target = meta.sessionId ? await this.lectures.sessionForAppend(meta.sessionId) : null;
+    if (meta.sessionId && !target) return reject(404, 'SESSION_NOT_FOUND', 'Class session not found');
+    const topicId = target?.topicId ?? meta.topicId!;
+    const scope = await this.catalog.topicScope(topicId);
+    const now = this.clock.now();
+    const ability = buildAbility(actor, now);
     const canSee = scope && ability.can('read', asSubject('Content', { categoryAncestorIds: [...scope.categoryAncestorIds] }));
-    if (!scope || !canSee) return reject(404, 'TOPIC_NOT_FOUND', 'Topic not found');
+    if (!scope || !canSee) return target ? reject(404, 'SESSION_NOT_FOUND', 'Class session not found') : reject(404, 'TOPIC_NOT_FOUND', 'Topic not found');
     if (!ability.can('create', asSubject('AudioUpload', { categoryAncestorIds: [...scope.categoryAncestorIds] }))) {
       return reject(403, 'FORBIDDEN', 'You may not upload audio to this topic');
+    }
+    if (target && !canChangeSession(actor, target, scope.categoryAncestorIds, now)) {
+      return reject(403, 'FORBIDDEN', 'You may not add audio to this class');
     }
 
     const existing = await this.jobs.findByClientUpload(actor.userId, meta.clientUploadId);
@@ -87,24 +98,29 @@ export class StartAudioUpload {
     const assetId = this.ids.next();
     try {
       await this.uow.run(async () => {
-        await this.lectures.createUpload({
-          sessionId: this.ids.next(),
-          topicId: meta.topicId,
-          ownerId: actor.userId,
-          title: meta.title,
-          language: meta.language,
-          heldOn: meta.recordedAt,
-          asset: {
-            id: assetId,
-            originalPath: audioJobId,
-            mimeType: meta.filetype,
-            originalFilename: meta.filename,
-            sizeBytes,
-            declaredSha256: meta.sha256,
-            recordedAt: meta.recordedAt,
-            source: meta.source,
-          },
-        });
+        const asset = {
+          id: assetId,
+          originalPath: audioJobId,
+          mimeType: meta.filetype,
+          originalFilename: meta.filename,
+          sizeBytes,
+          declaredSha256: meta.sha256,
+          recordedAt: meta.recordedAt,
+          source: meta.source,
+        };
+        if (target) {
+          await this.lectures.appendAsset(target.sessionId, actor.userId, asset);
+        } else {
+          await this.lectures.createUpload({
+            sessionId: this.ids.next(),
+            topicId,
+            ownerId: actor.userId,
+            title: meta.title,
+            language: meta.language,
+            heldOn: meta.recordedAt,
+            asset,
+          });
+        }
         await this.jobs.create({ id: audioJobId, assetId, ownerId: actor.userId, clientUploadId: meta.clientUploadId, provider: 'avra' });
       });
     } catch (error) {

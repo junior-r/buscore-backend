@@ -15,6 +15,7 @@ import { PIPELINE } from './application/ports/pipeline.port';
 import { AudioJobQueries } from './application/use-cases/audio-job-queries.use-cases';
 import { CancelAudioUpload, CompleteAudioUpload, StartAudioUpload } from './application/use-cases/audio-upload.use-cases';
 import { PrepareAudio } from './application/use-cases/prepare-audio.use-case';
+import { RebuildSessionMedia } from './application/use-cases/session-media.use-case';
 import { RunEnrichment, RunIndexing } from './application/use-cases/knowledge-steps.use-cases';
 import { ProcessInboxMessage, ReceiveProviderWebhook } from './application/use-cases/provider-events.use-cases';
 import { ProviderFailures } from './application/use-cases/provider-failures';
@@ -24,6 +25,7 @@ import { TrackRemoteJob } from './application/use-cases/track-remote-job.use-cas
 import { BullmqPipeline, IngestionWorkers } from './infrastructure/bullmq-pipeline';
 import { FsMediaFiles } from './infrastructure/fs-media-files';
 import { JobEventsPublisher } from './infrastructure/job-events.publisher';
+import { SessionTimelinePublisher } from './infrastructure/session-timeline.publisher';
 import { KnowledgeStepsAdapter } from './infrastructure/knowledge-steps.adapter';
 import { MediaWorkerClient } from './infrastructure/media-worker.client';
 import { PrismaAudioJobRepository } from './infrastructure/prisma-audio-job.repository';
@@ -64,6 +66,7 @@ import { TusdHooksController } from './presentation/tusd-hooks.controller';
     CompleteAudioUpload,
     CancelAudioUpload,
     PrepareAudio,
+    RebuildSessionMedia,
     SubmitToTranscription,
     TrackRemoteJob,
     ReceiveProviderWebhook,
@@ -74,6 +77,7 @@ import { TusdHooksController } from './presentation/tusd-hooks.controller';
     RunEnrichment,
     AudioJobQueries,
     JobEventsPublisher,
+    SessionTimelinePublisher,
     IngestionWorkers,
   ],
 })

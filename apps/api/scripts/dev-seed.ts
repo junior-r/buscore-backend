@@ -174,7 +174,7 @@ async function ensureDemoSession(prisma: PrismaService['client'], ownerId: strin
         segments: { create: DEMO_SEGMENTS.map((text, idx) => ({ idx, startMs: idx * 5000, endMs: idx * 5000 + 4800, speaker: 'Profesor', text })) },
       },
     });
-    await tx.classSession.update({ where: { id: sessionId }, data: { currentTranscriptId: transcriptId } });
+    await tx.audioAsset.updateMany({ where: { sessionId }, data: { currentTranscriptId: transcriptId } });
   });
   console.log(`demo session ready: ${sessionId}`);
   return sessionId;

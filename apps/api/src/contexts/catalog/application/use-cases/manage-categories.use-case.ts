@@ -6,7 +6,7 @@ import type { Principal } from '../../../identity/application';
 import { CategoryNotEmpty, CategoryNotFound, InvalidMove, InvalidSlug, TooDeep } from '../../domain/catalog-errors';
 import { isValidMove, MAX_CATEGORY_DEPTH, slugify, type Category } from '../../domain/category';
 import { CATEGORY_REPOSITORY, type CategoryRepository } from '../ports/catalog.repository';
-import { assertContentAccess, canReadContent } from './catalog-access';
+import { assertCanManageRoot, assertContentAccess, canReadContent } from './catalog-access';
 
 export interface CreateCategoryInput {
   readonly name: string;
@@ -40,6 +40,7 @@ export class ManageCategories {
   async create(actor: Principal, input: CreateCategoryInput): Promise<Category> {
     const now = this.clock.now();
     const parent = input.parentId ? await this.visible(actor, input.parentId, now) : null;
+    if (!parent) assertCanManageRoot(actor);
     assertContentAccess(actor, 'create', parent?.ancestorIds ?? [], now);
     if (parent && parent.ancestorIds.length >= MAX_CATEGORY_DEPTH) throw new TooDeep();
     return this.categories.create({
@@ -62,6 +63,7 @@ export class ManageCategories {
     await this.uow.run(async () => {
       if (input.parentId !== undefined && input.parentId !== category.parentId) {
         const newParent = input.parentId ? await this.visible(actor, input.parentId, now) : null;
+        if (!newParent) assertCanManageRoot(actor);
         assertContentAccess(actor, 'create', newParent?.ancestorIds ?? [], now);
         if (!isValidMove(category, newParent)) throw new InvalidMove();
         const height = await this.categories.subtreeHeight(category.id);

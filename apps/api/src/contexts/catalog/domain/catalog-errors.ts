@@ -18,3 +18,4 @@ export class InvalidMove extends define('INVALID_MOVE', 'INVALID', 'A category c
 export class TooDeep extends define('CATEGORY_TOO_DEEP', 'INVALID', 'Categories can be nested at most 8 levels') {}
 export class InvalidSlug extends define('INVALID_SLUG', 'INVALID', 'Name must contain letters or digits') {}
 export class CatalogForbidden extends define('FORBIDDEN', 'FORBIDDEN', 'You are not allowed to do this') {}
+export class RootCategoryForbidden extends define('ROOT_CATEGORY_FORBIDDEN', 'FORBIDDEN', 'Only the owner or an admin can create top-level categories') {}
