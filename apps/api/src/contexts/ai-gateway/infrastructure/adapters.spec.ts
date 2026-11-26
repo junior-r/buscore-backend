@@ -26,7 +26,7 @@ function fakeFetch(responses: ((call: Call) => Response)[]) {
   const impl = (async (url: string | URL, init?: RequestInit) => {
     const call = { url: String(url), init };
     calls.push(call);
-    if (String(url).endsWith('/models')) return Response.json({ data: [{ id: 'a/one:free' }, { id: 'b/two:free' }, { id: 'c/three:free' }] });
+    if (String(url).endsWith('/models')) return Response.json({ data: [{ id: 'a/one:free' }, { id: 'b/two:free' }, { id: 'c/three:free' }, { id: 'v/eye:free' }] });
     const next = responses.shift();
     if (!next) throw new Error('unexpected call');
     return next(call);
@@ -38,6 +38,7 @@ const orSettings = (over: Partial<OpenRouterSettings> = {}): OpenRouterSettings 
   baseUrl: 'https://openrouter.test/api/v1',
   apiKey: 'sk-or-test-not-real',
   models: ['a/one:free', 'b/two:free', 'paid/model', 'gone/old:free'],
+  visionModels: ['v/eye:free', 'paid/eye'],
   allowPaid: false,
   dataCollection: 'deny',
   catalogTtlMs: 3_600_000,
@@ -109,6 +110,38 @@ describe('OpenRouterAdapter', () => {
     const out: string[] = [];
     for await (const d of new OpenRouterAdapter(orSettings(), f.impl, () => NOW).stream({ ...req, jsonSchema: undefined }, signal())) out.push(d);
     expect(out.join('')).toBe('Hola mundo');
+  });
+});
+
+describe('vision requests', () => {
+  const image = { mediaType: 'image/jpeg' as const, dataBase64: Buffer.from('fake-jpeg').toString('base64') };
+  const visionReq: ProviderRequest = { ...req, task: 'VISION_QUICK', images: [image] };
+
+  it('OpenRouter: free vision models only, image as a data URI on the user turn, JSON validated by the router', async () => {
+    const f = fakeFetch([completion('v/eye:free')]);
+    await new OpenRouterAdapter(orSettings(), f.impl, () => NOW).complete(visionReq, signal());
+    const body = JSON.parse(String(f.chatCalls()[0]!.init!.body)) as { models: string[]; messages: { role: string; content: unknown }[]; response_format?: unknown; provider: unknown };
+    expect(body.models).toEqual(['v/eye:free']);
+    expect(body.response_format).toBeUndefined();
+    expect(body.provider).toEqual({ require_parameters: false, data_collection: 'deny' });
+    expect(body.messages[0]).toEqual({ role: 'system', content: 'sys' });
+    expect(body.messages[1]!.content).toEqual([
+      { type: 'text', text: 'texto' },
+      { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${image.dataBase64}` } },
+    ]);
+  });
+
+  it('OpenRouter: no vision model configured → UNAVAILABLE (the router moves on)', async () => {
+    const f = fakeFetch([]);
+    const error = await new OpenRouterAdapter(orSettings({ visionModels: [] }), f.impl, () => NOW).complete(visionReq, signal()).catch((e: unknown) => e);
+    expect(error).toMatchObject({ errorClass: 'UNAVAILABLE' });
+  });
+
+  it('claude-cli bridge: images travel in the signed body', async () => {
+    const f = fakeFetch([() => Response.json({ structuredOutput: { a: 'x' }, models: ['claude-sonnet-5-5'], durationMs: 9000, notionalCostUsd: 0.02, inputTokens: 900, outputTokens: 40 })]);
+    await new CliBridgeAdapter({ baseUrl: 'http://bridge.test:8090', internalToken: 'internal-test-token', profile: 'structured-sonnet', timeoutSec: 300 }, f.impl).complete({ ...visionReq, task: 'VISION' }, signal());
+    const body = JSON.parse(String(f.calls[0]!.init!.body)) as Record<string, unknown>;
+    expect(body['images']).toEqual([{ mediaType: 'image/jpeg', data: image.dataBase64 }]);
   });
 });
 

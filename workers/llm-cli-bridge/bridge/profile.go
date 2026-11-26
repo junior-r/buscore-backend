@@ -20,17 +20,23 @@ var Profiles = map[string]Profile{
 var ForbiddenFlags = []string{"--bare", "--max-budget-usd", "--dangerously-skip-permissions", "--mcp-config", "--settings", "--add-dir"}
 
 // ClaudeArgs builds the argv (without the binary) for a structured, tool-less, one-shot call.
-// The user prompt goes to stdin, never to argv.
-func ClaudeArgs(p Profile, jsonSchema, systemPrompt string) ([]string, error) {
+// The user prompt goes to stdin, never to argv. With images, stdin is one stream-json user message
+// (image blocks + text) and the output is stream-json, whose last `result` line has the same shape
+// as `--output-format json` (verified with Claude Code 2.1.332: stream-json input requires
+// stream-json output; images are not echoed back).
+func ClaudeArgs(p Profile, jsonSchema, systemPrompt string, withImages bool) ([]string, error) {
 	if jsonSchema == "" || systemPrompt == "" {
 		return nil, fmt.Errorf("profile %s: schema and system prompt are required", p.Name)
 	}
-	args := []string{
-		"-p",
-		"--output-format", "json",
+	format := []string{"--output-format", "json"}
+	if withImages {
+		format = []string{"--input-format", "stream-json", "--output-format", "stream-json", "--verbose"}
+	}
+	args := append([]string{"-p"}, format...)
+	args = append(args,
 		"--json-schema", jsonSchema,
 		"--model", p.Model,
-	}
+	)
 	if p.FallbackModel != "" {
 		args = append(args, "--fallback-model", p.FallbackModel)
 	}

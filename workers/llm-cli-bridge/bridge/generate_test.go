@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"os"
@@ -181,5 +182,60 @@ func TestRunnerQuotaError(t *testing.T) {
 	body, _ := json.Marshal(f.ProblemBody())
 	if !strings.Contains(string(body), `"resetAt"`) {
 		t.Fatalf("problem body lacks resetAt: %s", body)
+	}
+}
+
+func TestVisionRequestValidationAndStreamJSON(t *testing.T) {
+	jpeg := base64.StdEncoding.EncodeToString(append([]byte{0xFF, 0xD8, 0xFF, 0xE0}, make([]byte, 64)...))
+	req := validRequest()
+	req.Images = []Image{{MediaType: "image/jpeg", Data: jpeg}}
+	if _, f := req.Validate(10 * time.Minute); f != nil {
+		t.Fatalf("valid vision request rejected: %v", f)
+	}
+	for name, img := range map[string]Image{
+		"png":         {MediaType: "image/png", Data: jpeg},
+		"not base64":  {MediaType: "image/jpeg", Data: "%%%"},
+		"wrong magic": {MediaType: "image/webp", Data: jpeg},
+		"empty":       {MediaType: "image/jpeg", Data: ""},
+	} {
+		r := validRequest()
+		r.Images = []Image{img}
+		if _, f := r.Validate(10 * time.Minute); f == nil {
+			t.Fatalf("%s accepted", name)
+		}
+	}
+
+	// The fake CLI records argv and stdin, then prints stream-json lines ending in the result.
+	out := t.TempDir()
+	r := fakeClaude(t, `
+printf '%s\n' "$@" > "$HOME/argv"
+cat > "$HOME/stdin"
+echo '{"type":"system","subtype":"init"}'
+echo '{"type":"assistant","message":{"content":[]}}'
+echo '`+okEnvelope+`'
+`)
+	r.Environ = func() []string { return []string{"PATH=/usr/bin:/bin", "HOME=" + out} }
+	res, f := r.Run(context.Background(), Profiles["structured-sonnet"], req)
+	if f != nil {
+		t.Fatalf("failure: %v", f)
+	}
+	if string(res.StructuredOutput) != `{"concepts":[]}` {
+		t.Fatalf("result line not found: %+v", res)
+	}
+	argv, _ := os.ReadFile(filepath.Join(out, "argv"))
+	for _, want := range []string{"--input-format\nstream-json", "--output-format\nstream-json", "--tools\n\n"} {
+		if !strings.Contains(string(argv), want) {
+			t.Fatalf("argv lacks %q:\n%s", want, argv)
+		}
+	}
+	var msg struct {
+		Type    string `json:"type"`
+		Message struct {
+			Content []map[string]any `json:"content"`
+		} `json:"message"`
+	}
+	stdin, _ := os.ReadFile(filepath.Join(out, "stdin"))
+	if err := json.Unmarshal(stdin, &msg); err != nil || msg.Type != "user" || len(msg.Message.Content) != 2 || msg.Message.Content[0]["type"] != "image" || msg.Message.Content[1]["text"] != "texto" {
+		t.Fatalf("stdin message: %s (%v)", stdin, err)
 	}
 }

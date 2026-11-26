@@ -62,7 +62,9 @@ export class LlmRouter implements StructuredGenerator, TextGenerator {
     const prompt = this.prompts.get(request.promptId, request.promptVersion);
     const user = redactText(render(prompt.user, request.input));
     const jsonSchema = toStrictJsonSchema(request.schema);
-    const inputHash = sha256(`${prompt.id}@${prompt.version}\n${user}`);
+    // Images count in the cache/audit hash (by content), never their bytes in the audit row.
+    const imageHash = (request.images ?? []).map((i) => sha256(i.dataBase64)).join(',');
+    const inputHash = sha256(`${prompt.id}@${prompt.version}\n${user}${imageHash ? `\n${imageHash}` : ''}`);
     const attempts: GenerationAttempt[] = [];
     const retryCandidates: Date[] = [];
     let previous: ProviderId | null = null;
@@ -80,7 +82,11 @@ export class LlmRouter implements StructuredGenerator, TextGenerator {
         { role: 'user', content: user },
       ];
       for (let attempt = 1; attempt <= 2; attempt += 1) {
-        const call = await this.call(adapter, { task: ctx.task, messages, jsonSchema, schemaName: request.schemaName, temperature: prompt.temperature, maxOutputTokens: prompt.maxOutputTokens }, ctx);
+        const call = await this.call(
+          adapter,
+          { task: ctx.task, messages, jsonSchema, schemaName: request.schemaName, temperature: prompt.temperature, maxOutputTokens: prompt.maxOutputTokens, ...(request.images?.length ? { images: request.images } : {}) },
+          ctx,
+        );
         const base = { provider, prompt, inputHash, ctx, previous, attempt, startedAt: call.startedAt };
         if (!call.ok) {
           await this.onError(provider, call.error, admission.trial);

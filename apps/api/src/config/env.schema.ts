@@ -68,6 +68,8 @@ export const envSchema = z.object({
   ).default([]),
   /** Lifetime of signed download links. */
   APK_LINK_TTL_SEC: z.coerce.number().int().min(30).max(3600).default(300),
+  /** Keep a copy of analyzed photos (metadata already stripped) here. Empty = photos are never stored. */
+  PHOTO_ARCHIVE_DIR: z.string().default(''),
   /** Published APKs kept per channel; older ones are archived and their files deleted (min 1: the latest is never removed). */
   APK_RETAIN_PER_CHANNEL: z.coerce.number().int().min(1).max(50).default(3),
   /** HMAC key for download links. Required in production; random per boot elsewhere. */
@@ -120,6 +122,12 @@ export const envSchema = z.object({
 
   OPENROUTER_API_KEY_FILE: z.string().optional(),
   OPENROUTER_MODELS: csv(z.string().min(1)).default([]),
+  /**
+   * `:free` models that accept images, for photo analysis (VISION / VISION_QUICK). Checked on
+   * 2026-11-25: listed at $0 with image input and data_collection=deny; no strict json_schema.
+   * nemotron-3.5-super-vl:free needs data collection, so it is not in the default.
+   */
+  OPENROUTER_VISION_MODELS: csv(z.string().min(1)).default(['google/gemma-4-31b-it:free', 'google/gemma-4-26b-a4b-it:free']),
   OPENROUTER_FREE_ONLY: bool.default(true),
   OPENROUTER_ALLOW_PAID: bool.default(false),
   OPENROUTER_DATA_COLLECTION: z.enum(['deny', 'allow']).default('deny'),

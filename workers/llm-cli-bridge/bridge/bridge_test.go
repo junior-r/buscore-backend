@@ -36,7 +36,7 @@ func TestChildEnvIsAllowlisted(t *testing.T) {
 
 func TestProfilesNeverUseForbiddenFlags(t *testing.T) {
 	for name, p := range Profiles {
-		args, err := ClaudeArgs(p, `{"type":"object"}`, "sys")
+		args, err := ClaudeArgs(p, `{"type":"object"}`, "sys", true)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -1,4 +1,5 @@
 import type { ZodType } from 'zod';
+import type { ImageInput } from './llm-provider.port';
 import type { ProviderId } from '../../domain/provider-id';
 import type { RequestOrigin, TaskClass } from '../../domain/task-class';
 
@@ -26,6 +27,8 @@ export interface StructuredRequest<T> {
   readonly schema: ZodType<T>;
   /** Name sent to providers that need one (OpenRouter `json_schema.name`). */
   readonly schemaName: string;
+  /** Vision tasks only (VISION / VISION_QUICK). Never logged or stored by the gateway. */
+  readonly images?: readonly ImageInput[];
 }
 
 export interface GenerationAttempt {

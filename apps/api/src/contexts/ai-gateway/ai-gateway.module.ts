@@ -28,6 +28,7 @@ function adapters(config: AppConfig): LlmProviderAdapter[] {
         baseUrl: env.OPENROUTER_BASE_URL,
         apiKey: secrets.openRouterApiKey,
         models: env.OPENROUTER_MODELS,
+        visionModels: env.OPENROUTER_VISION_MODELS,
         allowPaid: env.OPENROUTER_ALLOW_PAID,
         dataCollection: env.OPENROUTER_DATA_COLLECTION,
         catalogTtlMs: 24 * 3_600_000,

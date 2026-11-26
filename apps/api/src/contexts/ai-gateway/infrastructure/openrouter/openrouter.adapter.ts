@@ -10,6 +10,8 @@ export interface OpenRouterSettings {
   readonly apiKey: string | undefined;
   /** Ordered model slugs; only `:free` unless allowPaid. */
   readonly models: readonly string[];
+  /** Ordered `:free` vision model slugs for requests with images (OPENROUTER_VISION_MODELS). */
+  readonly visionModels: readonly string[];
   readonly allowPaid: boolean;
   readonly dataCollection: 'deny' | 'allow';
   /** Catalog refresh period (drop slugs OpenRouter no longer lists). */
@@ -23,6 +25,22 @@ const completionSchema = z.object({
 });
 const errorSchema = z.object({ error: z.object({ code: z.union([z.number(), z.string()]).optional(), message: z.string().optional(), metadata: z.record(z.string(), z.unknown()).optional() }) });
 const catalogSchema = z.object({ data: z.array(z.object({ id: z.string() })) });
+
+/** OpenAI-style content parts: the images go with the last user message, as data URIs. */
+function withImages(request: ProviderRequest): unknown[] {
+  const lastUser = request.messages.map((m) => m.role).lastIndexOf('user');
+  return request.messages.map((m, i) =>
+    i === lastUser
+      ? {
+          role: m.role,
+          content: [
+            { type: 'text', text: m.content },
+            ...(request.images ?? []).map((img) => ({ type: 'image_url', image_url: { url: `data:${img.mediaType};base64,${img.dataBase64}` } })),
+          ],
+        }
+      : m,
+  );
+}
 
 /** OpenRouter accepts at most 3 models in the `models` fallback list. */
 const MAX_MODELS = 3;
@@ -54,7 +72,7 @@ export class OpenRouterAdapter implements LlmProviderAdapter {
   ) {}
 
   async complete(request: ProviderRequest, signal: AbortSignal): Promise<ProviderResponse> {
-    const models = await this.activeModels(signal);
+    const models = await this.activeModels(signal, Boolean(request.images?.length));
     const res = await this.post(this.body(request, models, false), signal);
     const parsed = completionSchema.safeParse(await res.json());
     if (!parsed.success) throw new LlmError('UNAVAILABLE', 'unexpected OpenRouter response shape');
@@ -72,7 +90,7 @@ export class OpenRouterAdapter implements LlmProviderAdapter {
   }
 
   async *stream(request: ProviderRequest, signal: AbortSignal): AsyncIterable<string> {
-    const models = await this.activeModels(signal);
+    const models = await this.activeModels(signal, Boolean(request.images?.length));
     const res = await this.post(this.body(request, models, true), signal);
     if (!res.body) throw new LlmError('UNAVAILABLE', 'empty stream');
     const decoder = new TextDecoder();
@@ -100,18 +118,20 @@ export class OpenRouterAdapter implements LlmProviderAdapter {
   }
 
   private body(request: ProviderRequest, models: string[], stream: boolean): Record<string, unknown> {
+    const vision = Boolean(request.images?.length);
+    // Free vision endpoints do not honour strict json_schema (verified 2026-11-25): the router
+    // parses and validates the JSON text instead (one repair attempt), as for any provider.
+    const schema = vision ? undefined : request.jsonSchema;
     return {
       model: models[0],
       models,
-      messages: request.messages,
+      messages: vision ? withImages(request) : request.messages,
       temperature: request.temperature,
       // Headroom: reasoning models spend completion tokens before the JSON (spike finding 7).
       max_tokens: request.maxOutputTokens,
       stream,
-      ...(request.jsonSchema
-        ? { response_format: { type: 'json_schema', json_schema: { name: request.schemaName ?? 'output', strict: true, schema: request.jsonSchema } } }
-        : {}),
-      provider: { require_parameters: Boolean(request.jsonSchema), data_collection: this.settings.dataCollection },
+      ...(schema ? { response_format: { type: 'json_schema', json_schema: { name: request.schemaName ?? 'output', strict: true, schema } } } : {}),
+      provider: { require_parameters: Boolean(schema), data_collection: this.settings.dataCollection },
       usage: { include: true },
     };
   }
@@ -179,8 +199,10 @@ export class OpenRouterAdapter implements LlmProviderAdapter {
   }
 
   /** Configured slugs, free-only, present in the catalog, not marked unusable; at most 3. */
-  private async activeModels(signal: AbortSignal): Promise<string[]> {
-    const configured = this.settings.models.filter((m) => this.settings.allowPaid || isFreeOpenRouterModel(m));
+  private async activeModels(signal: AbortSignal, vision = false): Promise<string[]> {
+    const list = vision ? this.settings.visionModels : this.settings.models;
+    if (vision && list.length === 0) throw new LlmError('UNAVAILABLE', 'no OpenRouter vision model configured (OPENROUTER_VISION_MODELS)');
+    const configured = list.filter((m) => this.settings.allowPaid || isFreeOpenRouterModel(m));
     const catalog = await this.catalogIds(signal);
     const now = this.now();
     const usable = configured.filter((m) => (catalog ? catalog.has(m) : true) && (this.unusable.get(m) ?? 0) <= now);
@@ -195,7 +217,7 @@ export class OpenRouterAdapter implements LlmProviderAdapter {
       const parsed = catalogSchema.safeParse(await res.json());
       if (!res.ok || !parsed.success) return this.catalog?.ids ?? null;
       this.catalog = { ids: new Set(parsed.data.data.map((m) => m.id)), fetchedAt: this.now() };
-      const missing = this.settings.models.filter((m) => !this.catalog!.ids.has(m));
+      const missing = [...this.settings.models, ...this.settings.visionModels].filter((m) => !this.catalog!.ids.has(m));
       if (missing.length > 0) this.log.warn(`OpenRouter models no longer listed (dropped): ${missing.join(', ')}`);
       return this.catalog.ids;
     } catch {

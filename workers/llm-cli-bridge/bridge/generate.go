@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -27,17 +28,34 @@ const (
 	MaxStdoutBytes = 2 << 20
 	// SignatureTolerance rejects replayed requests.
 	SignatureTolerance = 5 * time.Minute
+	// MaxImages / MaxImageBytes bound vision requests (photo analysis: one JPEG/WebP ≤ 5 MB).
+	MaxImages     = 2
+	MaxImageBytes = 5 << 20
+	// MaxImagesBodyBytes is the base64 size of MaxImages images, for the HTTP body limit.
+	MaxImagesBodyBytes = MaxImages * (MaxImageBytes*4/3 + 1024)
 )
+
+// Image is one picture sent with the prompt (base64, no data: prefix).
+type Image struct {
+	MediaType string `json:"mediaType"`
+	Data      string `json:"data"`
+}
+
+var imageMagic = map[string]func([]byte) bool{
+	"image/jpeg": func(b []byte) bool { return len(b) > 3 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF },
+	"image/webp": func(b []byte) bool { return len(b) > 12 && string(b[0:4]) == "RIFF" && string(b[8:12]) == "WEBP" },
+}
 
 // GenerateRequest is the whole API of the bridge. Callers pick a profile by name; they cannot pass
 // flags, tools, MCP servers or budgets.
 type GenerateRequest struct {
-	Engine       string `json:"engine"`
-	Profile      string `json:"profile"`
-	SystemPrompt string `json:"systemPrompt"`
-	Prompt       string `json:"prompt"`
-	JSONSchema   string `json:"jsonSchema"`
-	TimeoutSec   int    `json:"timeoutSec"`
+	Engine       string  `json:"engine"`
+	Profile      string  `json:"profile"`
+	SystemPrompt string  `json:"systemPrompt"`
+	Prompt       string  `json:"prompt"`
+	JSONSchema   string  `json:"jsonSchema"`
+	TimeoutSec   int     `json:"timeoutSec"`
+	Images       []Image `json:"images,omitempty"`
 }
 
 // GenerateResponse is returned on success. Cost is the CLI's notional API-price estimate: on a
@@ -83,8 +101,45 @@ func (r GenerateRequest) Validate(maxTimeout time.Duration) (Profile, *Failure) 
 		return bad("jsonSchema must be valid JSON")
 	case r.TimeoutSec < 10 || time.Duration(r.TimeoutSec)*time.Second > maxTimeout:
 		return bad("timeoutSec out of range")
+	case len(r.Images) > MaxImages:
+		return bad("too many images")
+	}
+	for _, img := range r.Images {
+		magic, ok := imageMagic[img.MediaType]
+		if !ok {
+			return bad("images must be image/jpeg or image/webp")
+		}
+		raw, err := base64.StdEncoding.DecodeString(img.Data)
+		if err != nil || len(raw) == 0 || len(raw) > MaxImageBytes || !magic(raw) {
+			return bad("image is not valid base64 of the declared type (max 5 MB)")
+		}
 	}
 	return p, nil
+}
+
+// visionStdin is the single stream-json user message: image blocks first, then the prompt.
+func visionStdin(req GenerateRequest) ([]byte, error) {
+	content := make([]map[string]any, 0, len(req.Images)+1)
+	for _, img := range req.Images {
+		content = append(content, map[string]any{"type": "image", "source": map[string]string{"type": "base64", "media_type": img.MediaType, "data": img.Data}})
+	}
+	content = append(content, map[string]any{"type": "text", "text": req.Prompt})
+	line, err := json.Marshal(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": content}})
+	return append(line, '\n'), err
+}
+
+// lastResultLine returns the final `{"type":"result",…}` line of stream-json output.
+func lastResultLine(out []byte) []byte {
+	lines := bytes.Split(bytes.TrimSpace(out), []byte("\n"))
+	for i := len(lines) - 1; i >= 0; i-- {
+		var probe struct {
+			Type string `json:"type"`
+		}
+		if json.Unmarshal(lines[i], &probe) == nil && probe.Type == "result" {
+			return lines[i]
+		}
+	}
+	return out
 }
 
 // VerifySignature checks X-Bridge-Signature = hex(HMAC-SHA256(token, "<timestamp>.<body>")) and the
@@ -120,7 +175,8 @@ type Runner struct {
 
 // Run executes one structured call.
 func (r *Runner) Run(ctx context.Context, p Profile, req GenerateRequest) (GenerateResponse, *Failure) {
-	args, err := ClaudeArgs(p, req.JSONSchema, req.SystemPrompt)
+	vision := len(req.Images) > 0
+	args, err := ClaudeArgs(p, req.JSONSchema, req.SystemPrompt, vision)
 	if err != nil {
 		return GenerateResponse{}, &Failure{Status: 400, Code: "BAD_REQUEST", Title: err.Error()}
 	}
@@ -135,7 +191,15 @@ func (r *Runner) Run(ctx context.Context, p Profile, req GenerateRequest) (Gener
 	cmd := exec.CommandContext(ctx, r.Bin, args...)
 	cmd.Dir = dir
 	cmd.Env = ChildEnv(r.Environ(), r.OAuthToken)
-	cmd.Stdin = strings.NewReader(req.Prompt)
+	if vision {
+		stdin, err := visionStdin(req)
+		if err != nil {
+			return GenerateResponse{}, &Failure{Status: 400, Code: "BAD_REQUEST", Title: "cannot encode the images"}
+		}
+		cmd.Stdin = bytes.NewReader(stdin)
+	} else {
+		cmd.Stdin = strings.NewReader(req.Prompt)
+	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	// Timeout: SIGTERM to the whole process group, SIGKILL after 5 s.
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM) }
@@ -155,7 +219,11 @@ func (r *Runner) Run(ctx context.Context, p Profile, req GenerateRequest) (Gener
 	if stdout.overflow {
 		return GenerateResponse{}, &Failure{Status: 502, Code: "INVALID_OUTPUT", Title: "CLI output exceeded 2 MB"}
 	}
-	result, parseErr := ParseResult(stdout.buf.Bytes())
+	raw := stdout.buf.Bytes()
+	if vision {
+		raw = lastResultLine(raw)
+	}
+	result, parseErr := ParseResult(raw)
 	if result.CredentialExpiresAt != "" {
 		r.LastCredentialExpiry = result.CredentialExpiresAt
 	}

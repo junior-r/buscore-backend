@@ -84,7 +84,7 @@ func newServer(cfg serverConfig) http.Handler {
 
 	v1 := http.NewServeMux()
 	v1.HandleFunc("POST /v1/generate", func(w http.ResponseWriter, r *http.Request) {
-		body, err := readLimited(r, bridge.MaxPromptBytes+bridge.MaxSystemPromptBytes+bridge.MaxSchemaBytes+4096)
+		body, err := readLimited(r, bridge.MaxPromptBytes+bridge.MaxSystemPromptBytes+bridge.MaxSchemaBytes+bridge.MaxImagesBodyBytes+4096)
 		if err != nil {
 			httpx.Problem(w, http.StatusRequestEntityTooLarge, "BAD_REQUEST", "request too large")
 			return
@@ -116,7 +116,7 @@ func newServer(cfg serverConfig) http.Handler {
 		started := cfg.now()
 		out, failure := cfg.runner.Run(r.Context(), profile, req)
 		// Metadata only: prompts and outputs are never logged.
-		attrs := []any{"profile", profile.Name, "promptBytes", len(req.Prompt), "durationMs", cfg.now().Sub(started).Milliseconds()}
+		attrs := []any{"profile", profile.Name, "promptBytes", len(req.Prompt), "images", len(req.Images), "durationMs", cfg.now().Sub(started).Milliseconds()}
 		if failure != nil {
 			cfg.log.Warn("generate failed", append(attrs, "code", failure.Code)...)
 			httpx.JSON(w, failure.Status, failure.ProblemBody())
