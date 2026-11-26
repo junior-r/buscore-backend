@@ -61,6 +61,9 @@ export class PrismaLectureRegistry implements LectureRegistry {
   }
 
   async recordPreparedMedia(assetId: string, media: PreparedMedia): Promise<string> {
+    // Parts of one class can finish preparing at the same time: lock the class row first so each
+    // sum below sees the other parts' committed durations (runs inside the caller's unit of work).
+    await this.prisma.db.$queryRaw`SELECT s.id FROM class_sessions s JOIN audio_assets a ON a.session_id = s.id WHERE a.id = ${assetId}::uuid FOR UPDATE OF s`;
     const asset = await this.prisma.db.audioAsset.update({
       where: { id: assetId },
       data: {
