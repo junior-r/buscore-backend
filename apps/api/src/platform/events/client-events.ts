@@ -18,7 +18,18 @@ export const audioJobUpdatedSchema = z
   .meta({ id: 'AudioJobUpdatedEvent' });
 export type AudioJobUpdated = z.infer<typeof audioJobUpdatedSchema>;
 
-export const CLIENT_EVENT_SCHEMAS = { 'audio-job.updated': audioJobUpdatedSchema } as const;
+export const sessionTimelineUpdatedSchema = z
+  .object({
+    sessionId: z.uuid(),
+    reason: z.enum(['order', 'media']).describe('order: audio added/reordered/removed; media: class audio rebuilt'),
+  })
+  .meta({ id: 'SessionTimelineUpdatedEvent' });
+export type SessionTimelineUpdated = z.infer<typeof sessionTimelineUpdatedSchema>;
+
+export const CLIENT_EVENT_SCHEMAS = {
+  'audio-job.updated': audioJobUpdatedSchema,
+  'session.timeline.updated': sessionTimelineUpdatedSchema,
+} as const;
 export type ClientEventType = keyof typeof CLIENT_EVENT_SCHEMAS;
 
 /** Who may receive an event: the owner, plus anyone who can read content in that category subtree. */
@@ -33,5 +44,5 @@ export interface ClientEvent {
   readonly type: ClientEventType;
   readonly occurredAt: string;
   readonly audience: EventAudience;
-  readonly data: AudioJobUpdated;
+  readonly data: AudioJobUpdated | SessionTimelineUpdated;
 }

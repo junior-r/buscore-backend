@@ -102,7 +102,7 @@ export class TrackRemoteJob {
     if (!asset) throw new Error(`audio job ${job.id} has no asset`);
     await this.uow.run(async () => {
       const stored = await this.transcripts.save({ audioJobId: job.id, sessionId: asset.sessionId, attempt: job.attempt, provider: job.provider, transcript });
-      await this.lectures.attachTranscript(asset.sessionId, stored.transcriptId);
+      await this.lectures.attachTranscript(asset.assetId, stored.transcriptId);
       const moved = await this.transitions.move(job, 'TRANSCRIPT_RECEIVED', null, {
         remoteStatus: 'DONE',
         remoteProgress: 1,

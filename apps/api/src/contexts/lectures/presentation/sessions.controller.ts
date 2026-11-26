@@ -1,5 +1,5 @@
-import { Controller, Get, Header, Inject, Param, Query, Req, Res } from '@nestjs/common';
-import { ApiBearerAuth, ApiCookieAuth, ApiOkResponse, ApiProduces, ApiTags } from '@nestjs/swagger';
+import { Body, Controller, Delete, Get, Header, HttpCode, HttpStatus, Inject, Param, Post, Put, Query, Req, Res } from '@nestjs/common';
+import { ApiBearerAuth, ApiCookieAuth, ApiNoContentResponse, ApiOkResponse, ApiProduces, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { ZodResponse } from 'nestjs-zod';
 import { pipeline } from 'node:stream/promises';
@@ -7,16 +7,34 @@ import { CurrentPrincipal } from '../../../platform/auth-guards/decorators';
 import { ProblemException } from '../../../platform/http/problem.exception';
 import type { Principal } from '../../identity/application';
 import { MEDIA_READER, type MediaReader } from '../application/ports/media-reader.port';
+import { SessionCommandsUseCases } from '../application/use-cases/session-commands.use-cases';
 import { SessionReads } from '../application/use-cases/session-reads.use-cases';
-import type { MediaKind, SessionSummary } from '../domain/session';
+import type { MediaKind, SessionDetail, SessionSummary } from '../domain/session';
 import { parseRange } from '../../../platform/http/http-range';
-import { SessionDetailDto, SessionIdParamDto, SessionListQueryDto, SessionPageDto, TranscriptDto } from './sessions.schemas';
+import {
+  CreateSessionDto,
+  ReorderAssetsDto,
+  SessionAssetParamDto,
+  SessionDetailDto,
+  SessionIdParamDto,
+  SessionListQueryDto,
+  SessionPageDto,
+  TranscriptDto,
+} from './sessions.schemas';
 
 const summary = (s: SessionSummary) => ({
   ...s,
   heldOn: s.heldOn ? s.heldOn.toISOString().slice(0, 10) : null,
   createdAt: s.createdAt.toISOString(),
   latestJob: s.latestJob ? { ...s.latestJob, updatedAt: s.latestJob.updatedAt.toISOString() } : null,
+});
+
+const detail = (s: SessionDetail): SessionDetailDto => ({
+  ...summary(s),
+  categoryAncestorIds: [...s.categoryAncestorIds],
+  hasAudio: s.hasAudio,
+  timelineVersion: s.timelineVersion,
+  assets: s.assets.map((a) => ({ ...a, job: a.job ? { ...a.job, updatedAt: a.job.updatedAt.toISOString() } : null })),
 });
 
 @ApiTags('lectures')
@@ -26,6 +44,7 @@ const summary = (s: SessionSummary) => ({
 export class SessionsController {
   constructor(
     private readonly reads: SessionReads,
+    private readonly commands: SessionCommandsUseCases,
     @Inject(MEDIA_READER) private readonly media: MediaReader,
   ) {}
 
@@ -39,8 +58,30 @@ export class SessionsController {
   @Get(':id')
   @ZodResponse({ status: 200, type: SessionDetailDto, description: 'Session with its topic, category path and latest job' })
   async get(@CurrentPrincipal() actor: Principal, @Param() { id }: SessionIdParamDto): Promise<SessionDetailDto> {
-    const s = await this.reads.get(actor, id);
-    return { ...summary(s), categoryAncestorIds: [...s.categoryAncestorIds], hasAudio: s.hasAudio };
+    return detail(await this.reads.get(actor, id));
+  }
+
+  /** An empty class (DRAFT) to add audio to with tus metadata `sessionId`. Needs `audio:upload` in the topic. */
+  @Post()
+  @ZodResponse({ status: 201, type: SessionDetailDto, description: 'Class created without audio' })
+  async create(@CurrentPrincipal() actor: Principal, @Body() body: CreateSessionDto): Promise<SessionDetailDto> {
+    const id = await this.commands.create(actor, { topicId: body.topicId, title: body.title, language: body.language, heldOn: body.heldOn ? new Date(body.heldOn) : null });
+    return detail(await this.reads.get(actor, id));
+  }
+
+  /** New order of the class audio. Times are recomputed on read; the class audio is rebuilt in the background. */
+  @Put(':id/assets/order')
+  @ZodResponse({ status: 200, type: SessionDetailDto, description: 'Reordered (409 TIMELINE_CONFLICT when the version is stale)' })
+  async reorder(@CurrentPrincipal() actor: Principal, @Param() { id }: SessionIdParamDto, @Body() body: ReorderAssetsDto): Promise<SessionDetailDto> {
+    await this.commands.reorder(actor, id, body.assetIds, body.version);
+    return detail(await this.reads.get(actor, id));
+  }
+
+  @Delete(':id/assets/:assetId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiNoContentResponse({ description: 'Audio removed from the class (409 ASSET_BUSY while it is still processing)' })
+  async removeAsset(@CurrentPrincipal() actor: Principal, @Param() { id, assetId }: SessionAssetParamDto): Promise<void> {
+    await this.commands.removeAsset(actor, id, assetId);
   }
 
   @Get(':id/transcript')

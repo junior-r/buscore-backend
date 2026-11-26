@@ -72,14 +72,14 @@ export class GenerateCards {
   async execute(transcriptId: string): Promise<{ added: number; deferredUntil: Date | null }> {
     const concepts = await this.source.concepts(transcriptId);
     const deterministic = concepts.flatMap(deterministicCards);
-    let added = await this.store(deterministic, 'DETERMINISTIC', null);
+    let added = await this.store(deterministic, 'DETERMINISTIC', null, transcriptId);
     if (concepts.length === 0) return { added, deferredUntil: null };
 
     const t = await this.source.transcriptById(transcriptId);
     if (!t) return { added, deferredUntil: null };
     try {
       const { drafts, aiRunId } = await this.aiCards(t, concepts);
-      added += await this.store(drafts, 'AI', aiRunId);
+      added += await this.store(drafts, 'AI', aiRunId, transcriptId);
     } catch (error) {
       if (!(error instanceof AiUnavailable)) throw error;
       if (error.retryAt) {
@@ -127,9 +127,11 @@ export class GenerateCards {
     return { drafts, aiRunId: result.aiRunId };
   }
 
-  private async store(drafts: readonly CardDraft[], origin: StoredCardInput['origin'], aiRunId: string | null): Promise<number> {
+  private async store(drafts: readonly CardDraft[], origin: StoredCardInput['origin'], aiRunId: string | null, transcriptId: string): Promise<number> {
     if (drafts.length === 0) return 0;
-    return this.cards.add(drafts.map((d) => ({ ...d, origin, aiRunId, id: this.ids.next(), dedupKey: dedupKey(d.conceptId, d.type, d.front) })));
+    return this.cards.add(
+      drafts.map((d) => ({ ...d, origin, aiRunId, quoteTranscriptId: transcriptId, id: this.ids.next(), dedupKey: dedupKey(d.conceptId, d.type, d.front) })),
+    );
   }
 }
 
@@ -144,9 +146,10 @@ export class RequestCards {
 
   async execute(actor: Principal, sessionId: string): Promise<void> {
     if (accessScope(actor, 'content:write', this.clock.now()).kind !== 'ALL') throw new StudyNotAllowed('Only reviewers with write access to all content can generate cards');
-    const t = await this.source.currentTranscript(sessionId);
-    if (!t) throw new NothingToStudy();
-    await this.jobs.enqueue(t.transcriptId, 0, `m${Math.floor(this.clock.now().getTime() / 60_000)}`);
+    const ids = await this.source.currentTranscriptIds(sessionId);
+    if (ids.length === 0) throw new NothingToStudy();
+    const run = `m${Math.floor(this.clock.now().getTime() / 60_000)}`;
+    for (const id of ids) await this.jobs.enqueue(id, 0, run);
   }
 }
 

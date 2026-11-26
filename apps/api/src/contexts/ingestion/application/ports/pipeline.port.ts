@@ -16,4 +16,6 @@ export interface Pipeline {
    * with the job that is currently running.
    */
   enrich(audioJobId: string, attempt: number, delayMs: number, run: string): Promise<void>;
+  /** Rebuild the concatenated class audio; `version` from LectureRegistry.requestMedia. */
+  sessionMedia(sessionId: string, version: number): Promise<void>;
 }
