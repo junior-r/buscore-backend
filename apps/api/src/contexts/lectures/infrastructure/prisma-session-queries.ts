@@ -26,6 +26,7 @@ interface Row {
   job_reason: string | null;
   job_updated_at: Date | null;
   timeline_version: number;
+  media_version: number;
 }
 
 const labelToId = (l: string) => `${l.slice(0, 8)}-${l.slice(8, 12)}-${l.slice(12, 16)}-${l.slice(16, 20)}-${l.slice(20)}`;
@@ -35,7 +36,7 @@ const labelToId = (l: string) => `${l.slice(0, 8)}-${l.slice(8, 12)}-${l.slice(1
  * (ingestion) for status badges. Read-only; writes stay in each owning context.
  */
 const SELECT = Prisma.sql`
-  SELECT s.id, s.title, s.status, s.language, s.held_on, s.duration_sec, s.created_at, s.owner_id, s.timeline_version,
+  SELECT s.id, s.title, s.status, s.language, s.held_on, s.duration_sec, s.created_at, s.owner_id, s.timeline_version, s.media_version,
          t.id AS topic_id, t.name AS topic_name, c.id AS category_id, c.path::text AS category_path,
          EXISTS (SELECT 1 FROM audio_assets a WHERE a.session_id = s.id AND a.current_transcript_id IS NOT NULL) AS transcript_ready,
          (s.playback_path IS NOT NULL OR EXISTS (SELECT 1 FROM audio_assets a WHERE a.session_id = s.id AND a.playback_path IS NOT NULL)) AS has_audio,
@@ -98,6 +99,7 @@ export class PrismaSessionQueries implements SessionQueries {
       ownerId: r.owner_id,
       hasAudio: r.has_audio,
       timelineVersion: r.timeline_version,
+      mediaVersion: r.media_version,
       assets: await this.assets(id),
     };
   }

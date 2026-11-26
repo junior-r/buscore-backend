@@ -43,6 +43,7 @@ export const sessionDetailSchema = sessionSummarySchema
     categoryAncestorIds: z.array(z.uuid()),
     hasAudio: z.boolean(),
     timelineVersion: z.number().int().describe('Send it back when reordering; 409 TIMELINE_CONFLICT if it changed'),
+    mediaVersion: z.number().int().describe('Class audio version: append ?v=<mediaVersion> to /audio and /peaks (they are cached)'),
     assets: z.array(sessionAssetSchema).describe('Audio parts in order; times in the transcript are global'),
   })
   .meta({ id: 'SessionDetail' });

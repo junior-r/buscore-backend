@@ -43,6 +43,8 @@ export interface SessionDetail extends SessionSummary {
   readonly hasAudio: boolean;
   /** Bumped on every add / reorder / delete; sent back when reordering (409 if stale). */
   readonly timelineVersion: number;
+  /** Version of the class audio being served; add it to the audio/peaks URL to bust caches. */
+  readonly mediaVersion: number;
   readonly assets: readonly SessionAsset[];
 }
 

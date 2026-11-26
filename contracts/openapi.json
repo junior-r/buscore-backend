@@ -3316,6 +3316,12 @@
             "maximum": 9007199254740991,
             "description": "Send it back when reordering; 409 TIMELINE_CONFLICT if it changed"
           },
+          "mediaVersion": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Class audio version: append ?v=<mediaVersion> to /audio and /peaks (they are cached)"
+          },
           "assets": {
             "type": "array",
             "items": {
@@ -3339,6 +3345,7 @@
           "categoryAncestorIds",
           "hasAudio",
           "timelineVersion",
+          "mediaVersion",
           "assets"
         ],
         "additionalProperties": false

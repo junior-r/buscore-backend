@@ -34,6 +34,7 @@ const detail = (s: SessionDetail): SessionDetailDto => ({
   categoryAncestorIds: [...s.categoryAncestorIds],
   hasAudio: s.hasAudio,
   timelineVersion: s.timelineVersion,
+  mediaVersion: s.mediaVersion,
   assets: s.assets.map((a) => ({ ...a, job: a.job ? { ...a.job, updatedAt: a.job.updatedAt.toISOString() } : null })),
 });
 
