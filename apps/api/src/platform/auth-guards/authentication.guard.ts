@@ -1,11 +1,11 @@
 import { Injectable, type CanActivate, type ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { Authenticate } from '../../contexts/identity/application';
+import { Authenticate, AuthenticateDeployToken } from '../../contexts/identity/application';
 import { ProblemException } from '../http/problem.exception';
 import { ACCESS_COOKIE } from './auth-cookies';
 import type { AuthenticatedRequest } from './auth-request';
 import { assertCsrf } from './csrf';
-import { IS_PUBLIC } from './decorators';
+import { ALLOWS_DEPLOY_TOKEN, IS_PUBLIC } from './decorators';
 
 /**
  * Global guard: every route needs a valid access token unless marked `@Public()`.
@@ -16,12 +16,23 @@ export class AuthenticationGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
     private readonly authenticate: Authenticate,
+    private readonly authenticateDeploy: AuthenticateDeployToken,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     if (this.reflector.getAllAndOverride<boolean>(IS_PUBLIC, [context.getHandler(), context.getClass()])) return true;
 
     const req = context.switchToHttp().getRequest<AuthenticatedRequest>();
+    const deploy = /^Deploy (\S+)$/i.exec(req.header('authorization') ?? '')?.[1];
+    if (deploy) {
+      if (!this.reflector.getAllAndOverride<boolean>(ALLOWS_DEPLOY_TOKEN, [context.getHandler(), context.getClass()])) {
+        throw new ProblemException(401, 'UNAUTHENTICATED', 'Deploy tokens are not accepted here');
+      }
+      const auth = await this.authenticateDeploy.execute(deploy);
+      if (!auth) throw new ProblemException(401, 'SESSION_INVALID', 'Deploy token is invalid or revoked');
+      req.auth = auth;
+      return true;
+    }
     const bearer = /^Bearer (\S+)$/i.exec(req.header('authorization') ?? '')?.[1];
     const cookie: unknown = req.cookies?.[ACCESS_COOKIE];
     const token = bearer ?? (typeof cookie === 'string' && cookie !== '' ? cookie : undefined);

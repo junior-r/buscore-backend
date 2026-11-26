@@ -60,7 +60,7 @@ export const adminApkReleaseSchema = z
   .object({
     id: z.uuid(),
     channel: z.enum(APK_CHANNELS),
-    status: z.enum(['PUBLISHED', 'REJECTED', 'WITHDRAWN']),
+    status: z.enum(['PUBLISHED', 'REJECTED', 'WITHDRAWN', 'ARCHIVED']).describe('ARCHIVED: beyond the retention window, file deleted'),
     packageName: z.string().nullable(),
     versionCode: z.number().int().nullable(),
     versionName: z.string().nullable(),

@@ -29,3 +29,4 @@ export class UnknownCategory extends define('UNKNOWN_CATEGORY', 'INVALID', 'A gr
 export class NotAllowed extends define('FORBIDDEN', 'FORBIDDEN', 'You are not allowed to do this') {}
 export class UserNotFound extends define('USER_NOT_FOUND', 'NOT_FOUND', 'User not found') {}
 export class OwnerAlreadyExists extends define('OWNER_ALREADY_EXISTS', 'CONFLICT', 'An owner account already exists') {}
+export class DeployTokenNotFound extends define('DEPLOY_TOKEN_NOT_FOUND', 'NOT_FOUND', 'Deploy token not found') {}

@@ -7,6 +7,9 @@ import { CLOCK, type Clock } from '../../shared-kernel/application/clock.port';
 import { IDENTITY_SETTINGS, type IdentitySettings } from './application/identity.settings';
 import { ACCESS_TOKENS } from './application/ports/access-token.port';
 import { AUDIT_LOG } from './application/ports/audit-log.port';
+import { DEPLOY_TOKEN_REPOSITORY } from './application/ports/deploy-token.repository';
+import { AuthenticateDeployToken, ManageDeployTokens } from './application/use-cases/deploy-tokens.use-cases';
+import { PrismaDeployTokenRepository } from './infrastructure/prisma-deploy-token.repository';
 import { INVITE_REPOSITORY } from './application/ports/invite.repository';
 import { PASSWORD_HASHER } from './application/ports/password-hasher.port';
 import { REFRESH_TOKEN_REPOSITORY } from './application/ports/refresh-token.repository';
@@ -51,6 +54,9 @@ export const ACCESS_TOKEN_AUDIENCE = 'buscore-api';
     { provide: AUDIT_LOG, useClass: PrismaAuditLog },
     { provide: PASSWORD_HASHER, useClass: Argon2PasswordHasher },
     { provide: SECURE_TOKENS, useClass: Sha256SecureTokens },
+    { provide: DEPLOY_TOKEN_REPOSITORY, useClass: PrismaDeployTokenRepository },
+    ManageDeployTokens,
+    AuthenticateDeployToken,
     {
       provide: ACCESS_TOKENS,
       inject: [APP_CONFIG, CLOCK],
@@ -94,6 +100,6 @@ export const ACCESS_TOKEN_AUDIENCE = 'buscore-api';
     GrantAccess,
     BootstrapOwner,
   ],
-  exports: [Authenticate, BootstrapOwner, AUDIT_LOG],
+  exports: [Authenticate, AuthenticateDeployToken, BootstrapOwner, AUDIT_LOG],
 })
 export class IdentityModule {}

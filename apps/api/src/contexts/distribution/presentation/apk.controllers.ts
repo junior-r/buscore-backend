@@ -6,7 +6,8 @@ import { ZodResponse } from 'nestjs-zod';
 import { pipeline } from 'node:stream/promises';
 import { Inject } from '@nestjs/common';
 import { APP_CONFIG, type AppConfig } from '../../../config/app-config';
-import { CurrentPrincipal, Public, RequirePolicy } from '../../../platform/auth-guards/decorators';
+import { AllowDeployToken, CurrentPrincipal, Public, RequirePolicy } from '../../../platform/auth-guards/decorators';
+import type { AuthenticatedRequest } from '../../../platform/auth-guards/auth-request';
 import { parseRange } from '../../../platform/http/http-range';
 import { ProblemException } from '../../../platform/http/problem.exception';
 import type { Principal } from '../../identity/application';
@@ -130,10 +131,16 @@ export class AdminApkController {
   ) {}
 
   @Post()
+  @AllowDeployToken()
   @RequirePolicy((ability) => ability.can('create', 'ApkRelease'))
   @ApiConsumes(APK_MIME)
   @ApiBody({ description: 'The signed release APK (raw body)', schema: { type: 'string', format: 'binary' } })
-  @ZodResponse({ status: 201, type: ApkReleaseDto, description: 'Verified and published. 422 with code WRONG_PACKAGE / UNTRUSTED_SIGNER / VERSION_NOT_NEWER / INVALID_APK otherwise' })
+  @ZodResponse({
+    status: 201,
+    type: ApkReleaseDto,
+    description:
+      'Verified and published (session with apk:publish, or `Authorization: Deploy <token>` from CI). Older releases beyond APK_RETAIN_PER_CHANNEL are archived. 422 with code WRONG_PACKAGE / UNTRUSTED_SIGNER / VERSION_NOT_NEWER / INVALID_APK otherwise',
+  })
   async upload(@CurrentPrincipal() actor: Principal, @Query() q: PublishQueryDto, @Req() req: Request): Promise<ApkReleaseDto> {
     if (!req.is(APK_MIME) && !req.is('application/octet-stream')) {
       throw new ProblemException(415, 'UNSUPPORTED_MEDIA_TYPE', `Send the APK as ${APK_MIME}`);
@@ -148,6 +155,7 @@ export class AdminApkController {
         minSupportedVersionCode: q.minSupportedVersionCode,
         maxBytes: this.config.env.APK_MAX_BYTES,
         ip: req.ip,
+        via: (req as AuthenticatedRequest).auth?.sessionId.startsWith('deploy:') ? 'deploy-token' : 'session',
       });
       return toDto(release);
     } catch (error) {
