@@ -95,8 +95,19 @@ export function cannedAnswer(prompt: string): unknown {
   return { notCovered: false, answer: 'La fase del VRM tiene MOSFET de lado alto y bajo [1].', short: 'La fase del VRM tiene dos MOSFET, uno alto y uno bajo.', citations: [1] };
 }
 
-/** Answer for whichever prompt arrived (concepts, diagram, cards or Q&A). */
+const cannedPhoto = (): unknown => ({
+  title: 'Fase de VRM con MOSFET',
+  summary: 'Se ve una fase del VRM con dos MOSFET y una bobina.',
+  components: [{ kind: 'MOSFET', designator: 'PQ12', marking: null, notes: null }],
+  observations: ['Residuo de flux junto a PQ12.'],
+  possibleIssues: [],
+  suggestedTags: ['vrm', 'mosfet'],
+  confidence: 0.7,
+});
+
+/** Answer for whichever prompt arrived (concepts, diagram, cards, Q&A or a photo). */
 const answerFor = (prompt: string): unknown => {
+  if (prompt.includes('Analiza la foto adjunta')) return cannedPhoto();
   if (prompt.includes('Tipo de diagrama:')) return cannedSchematic(prompt);
   if (prompt.includes('Extractos de clase:')) return cannedAnswer(prompt);
   if (prompt.includes('Conceptos verificados:\n')) return cannedCards(prompt);
@@ -118,6 +129,8 @@ export class FakeLlm {
   bridgeCalls = 0;
   openRouterCalls = 0;
   readonly openRouterBodies: Record<string, unknown>[] = [];
+  /** Images the bridge received (vision requests), as sent. */
+  readonly bridgeImages: { mediaType: string; data: string }[][] = [];
   private server?: Server;
 
   constructor(
@@ -144,7 +157,7 @@ export class FakeLlm {
           res.end(JSON.stringify(body));
         };
         if (req.url === '/v1/generate') return this.bridge(req.headers, raw, json);
-        if (req.url === '/api/v1/models') return json(200, { data: [{ id: 'fake/strong:free' }, { id: 'fake/backup:free' }] });
+        if (req.url === '/api/v1/models') return json(200, { data: [{ id: 'fake/strong:free' }, { id: 'fake/backup:free' }, { id: 'fake/eye:free' }] });
         if (req.url === '/api/v1/chat/completions') return this.openRouter(req.headers, raw, json);
         json(404, {});
       });
@@ -160,19 +173,21 @@ export class FakeLlm {
     this.bridgeCalls += 1;
     if (this.bridgeMode === 'quota') return json(429, { code: 'QUOTA_EXHAUSTED', title: 'usage limit', resetAt: this.resetAt.toISOString() });
     if (this.bridgeMode === 'down') return json(503, { code: 'UNAVAILABLE', title: 'overloaded' });
-    const body = JSON.parse(raw) as { prompt: string; profile: string };
+    const body = JSON.parse(raw) as { prompt: string; profile: string; images?: { mediaType: string; data: string }[] };
+    if (body.images) this.bridgeImages.push(body.images);
     json(200, { structuredOutput: answerFor(body.prompt), models: ['claude-sonnet-5-5'], durationMs: 1200, notionalCostUsd: 0.01, inputTokens: 900, outputTokens: 300 });
   }
 
   private openRouter(headers: NodeJS.Dict<string | string[]>, raw: string, json: (s: number, b: unknown, h?: Record<string, string>) => void): void {
     if (headers['authorization'] !== `Bearer ${this.openRouterKey}`) return json(401, { error: { message: 'bad key' } });
     this.openRouterCalls += 1;
-    const body = JSON.parse(raw) as { models: string[]; messages: { role: string; content: string }[]; provider: { data_collection: string } };
+    const body = JSON.parse(raw) as { models: string[]; messages: { role: string; content: string | { type: string; text?: string }[] }[]; provider: { data_collection: string } };
     this.openRouterBodies.push(body);
     if (!body.models.every((m) => m.endsWith(':free')) || body.provider.data_collection !== 'deny') return json(400, { error: { message: 'test: paid model or data collection allowed' } });
     if (this.openRouterMode === 'quota') return json(429, { error: { code: 429, message: 'Rate limit exceeded: upstream' } }, { 'x-ratelimit-reset': String(this.resetAt.getTime()) });
     if (this.openRouterMode === 'down') return json(502, { error: { message: 'upstream down' } });
-    const user = body.messages.find((m) => m.role === 'user')?.content ?? '';
+    const content = body.messages.find((m) => m.role === 'user')?.content ?? '';
+    const user = typeof content === 'string' ? content : content.map((p) => p.text ?? '').join('\n');
     const model = this.openRouterMode === 'paid-model' ? 'openai/gpt-5' : body.models[0];
     json(200, { model, choices: [{ message: { content: JSON.stringify(answerFor(user)) }, finish_reason: 'stop' }], usage: { prompt_tokens: 800, completion_tokens: 200, cost: 0 } });
   }

@@ -8,8 +8,16 @@ export interface ProviderMessage {
   readonly content: string;
 }
 
+/** One image for vision tasks: already validated, metadata stripped, ≤ 5 MB. */
+export interface ImageInput {
+  readonly mediaType: 'image/jpeg' | 'image/webp';
+  readonly dataBase64: string;
+}
+
 export interface ProviderRequest {
   readonly task: TaskClass;
+  /** Vision tasks: images that go with the (last) user message. */
+  readonly images?: readonly ImageInput[];
   readonly messages: readonly ProviderMessage[];
   /** Strict JSON Schema (structured requests only). */
   readonly jsonSchema?: Record<string, unknown>;

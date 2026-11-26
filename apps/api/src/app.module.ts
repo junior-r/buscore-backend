@@ -15,6 +15,7 @@ import { QaModule } from './contexts/qa/qa.module';
 import { StudyModule } from './contexts/study/study.module';
 import { VoiceModule } from './contexts/voice/voice.module';
 import { VisualModule } from './contexts/visual/visual.module';
+import { PhotosModule } from './contexts/photos/photos.module';
 import { EventsModule } from './platform/events/events.module';
 import { AuthenticationGuard } from './platform/auth-guards/authentication.guard';
 import { PolicyGuard } from './platform/auth-guards/policy.guard';
@@ -43,6 +44,7 @@ export class AppModule {
         IngestionModule,
         SearchModule,
         VisualModule,
+        PhotosModule,
         StudyModule,
         QaModule,
         VoiceModule,

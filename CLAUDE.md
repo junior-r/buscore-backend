@@ -220,6 +220,18 @@ token `AVRA_LIVE_TOKEN_FILE`) → answer → `speakable()` pronunciation lexicon
 `LIVE_ENGINE_UNAVAILABLE` → client STT + `/qa/ask`), `POST /api/v1/voice/speak`,
 `GET /api/v1/voice/audio/:id` (all need `voice:use`).
 
+Photo analysis (case 8): `contexts/photos`, `POST /api/v1/photos/analyze` (multipart `photo`
+JPEG/WebP ≤ 5 MB in memory, `depth` quick|detailed, `note`, `topicId`; needs `study:use`, and
+read + study on the topic when linked). Magic bytes decide the type; `stripPhotoMetadata` removes
+EXIF/GPS/XMP/ICC/comments without re-encoding; the photo is not stored unless
+`PHOTO_ARCHIVE_DIR` is set. AI tasks `VISION` (detailed: claude-cli → openrouter; claude-cli only
+for the OWNER origin) and `VISION_QUICK` (openrouter only); never local CPU vision. OpenRouter
+uses `OPENROUTER_VISION_MODELS` (`:free`, default gemma-4-31b/26b; no strict json_schema on those
+endpoints, so the router validates and repairs the JSON); claude-cli gets the image through the
+bridge (`images` in `/v1/generate` → stream-json input, verified with Claude Code 2.1.332).
+No provider → 503 `AI_UNAVAILABLE` with `Retry-After`. Prompt `prompts/photo-analysis/v1.md`,
+schema `contracts/ai/photo-analysis.v1.schema.json`.
+
 Read-side rules: list/search queries filter by `accessScope(...)` inside SQL with
 `shared-kernel/infrastructure/prisma/category-scope.sql.ts` (subtree: `path <@ granted.path`);
 single-item reads check CASL and answer NOT_FOUND for hidden items. Media is only served through

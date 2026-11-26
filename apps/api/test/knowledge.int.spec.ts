@@ -118,6 +118,7 @@ describe('Knowledge, AI gateway and hybrid search (integration)', () => {
       OPENROUTER_API_KEY_FILE: join(dir, 'openrouter_key'),
       // `fake/gone:free` is configured but not in the catalog: it must never be requested.
       OPENROUTER_MODELS: 'fake/strong:free,fake/gone:free,fake/backup:free',
+      OPENROUTER_VISION_MODELS: 'fake/eye:free',
       OUTBOX_POLL_MS: '50',
       RECONCILE_INTERVAL_MS: '600000',
       BREAKER_FAILURE_THRESHOLD: '3',
@@ -434,6 +435,51 @@ describe('Knowledge, AI gateway and hybrid search (integration)', () => {
     }
     const spoken = (await http.post('/api/v1/voice/speak').set(auth('ana')).send({ text: 'El VCORE ronda 1,2 V.' }).expect(200)).body;
     expect(spoken.audioUrl).toMatch(/voice\/audio/);
+  });
+
+  it('photos: EXIF stripped; detailed for the owner → claude-cli; students → OpenRouter :free vision; scope and quota respected', async () => {
+    // A real JPEG with an EXIF segment (GPS) inserted after APP0.
+    const base = Buffer.from('/9j/4AAQSkZJRgABAgAAAQABAAD//gAPTGF2YzYzLjEuMTAyAP/bAEMACAQEBAQEBQUFBQUFBgYGBgYGBgYGBgYGBgcHBwgICAcHBwYGBwcICAgICQkJCAgICAkJCgoKDAwLCw4ODhERFP/EAE0AAQEAAAAAAAAAAAAAAAAAAAAGAQEBAQAAAAAAAAAAAAAAAAAABgcQAQAAAAAAAAAAAAAAAAAAAAARAQAAAAAAAAAAAAAAAAAAAAD/wAARCABAAEADASIAAhEAAxEA/9oADAMBAAIRAxEAPwCLASbfwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAH/2Q==', 'base64');
+    const app0End = 4 + base.readUInt16BE(4);
+    const exifBody = Buffer.from('Exif\0\0GPSLatitude=10.5', 'latin1');
+    const exif = Buffer.concat([Buffer.from([0xff, 0xe1, 0, exifBody.length + 2]), exifBody]);
+    const photo = Buffer.concat([base.subarray(0, app0End), exif, base.subarray(app0End)]);
+    const analyze = (who: string, fields: Record<string, string> = {}, file: Buffer = photo) => {
+      let r = http.post('/api/v1/photos/analyze').set(auth(who)).attach('photo', file, { filename: 'p.jpg', contentType: 'image/jpeg' });
+      for (const [k, v] of Object.entries(fields)) r = r.field(k, v);
+      return r;
+    };
+
+    const detailed = await analyze('owner', { depth: 'detailed', note: '¿Qué MOSFET es?', topicId: ids['vrmTopic']! }).expect(200);
+    expect(detailed.body).toMatchObject({ provider: 'claude-cli', analysis: { title: 'Fase de VRM con MOSFET', components: [{ designator: 'PQ12' }] } });
+    const sent = Buffer.from(llm.bridgeImages.at(-1)![0]!.data, 'base64');
+    expect(sent.toString('latin1')).not.toContain('GPS');
+    expect(sent.subarray(sent.indexOf(Buffer.from([0xff, 0xda])))).toEqual(base.subarray(base.indexOf(Buffer.from([0xff, 0xda]))));
+
+    const bridgeBefore = llm.bridgeCalls;
+    const student = await analyze('ana', { depth: 'detailed' }).expect(200);
+    expect(student.body.provider).toBe('openrouter');
+    expect(llm.bridgeCalls).toBe(bridgeBefore); // a classmate's photo never reaches the owner's CLI
+    const body = llm.openRouterBodies.at(-1)! as { models: string[]; messages: { content: unknown }[] };
+    expect(body.models).toEqual(['fake/eye:free']);
+    expect(JSON.stringify(body.messages)).toContain('data:image/jpeg;base64,');
+    expect((await analyze('owner', { depth: 'quick' }).expect(200)).body.provider).toBe('openrouter');
+
+    expect(JSON.parse((await analyze('ana', { topicId: ids['audioTopic']! }).expect(404)).text)).toMatchObject({ code: 'TOPIC_NOT_FOUND' });
+    await analyze('luis').expect(403); // READ grant only: no study:use
+    const png = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
+    expect(JSON.parse((await analyze('ana', {}, png).expect(422)).text)).toMatchObject({ code: 'UNSUPPORTED_PHOTO' });
+    await analyze('ana', {}, Buffer.concat([photo, Buffer.alloc(5 * 1024 * 1024)])).expect(413);
+
+    llm.openRouterMode = 'quota';
+    try {
+      const busy = await analyze('ana').expect(503);
+      expect(JSON.parse(busy.text)).toMatchObject({ code: 'AI_UNAVAILABLE' });
+      expect(Number(busy.headers['retry-after'])).toBeGreaterThan(0);
+    } finally {
+      llm.openRouterMode = 'ok';
+    }
+    expect(await prisma.aiRun.count({ where: { task: { in: ['VISION', 'VISION_QUICK'] } } })).toBeGreaterThanOrEqual(3);
   });
 
   it('admin usage view: provider state, daily ledger and latest calls (metadata only)', async () => {

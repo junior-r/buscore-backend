@@ -55,6 +55,8 @@ export class CliBridgeAdapter implements LlmProviderAdapter {
       prompt,
       jsonSchema: JSON.stringify(request.jsonSchema ?? TEXT_SCHEMA),
       timeoutSec: this.settings.timeoutSec,
+      // Vision: the bridge sends them as image blocks (stream-json input); never written to disk.
+      ...(request.images?.length ? { images: request.images.map((i) => ({ mediaType: i.mediaType, data: i.dataBase64 })) } : {}),
     });
     const timestamp = Math.floor(Date.now() / 1000).toString();
     const signature = createHmac('sha256', this.settings.internalToken).update(`${timestamp}.${body}`).digest('hex');

@@ -8,10 +8,14 @@ export const DEFAULT_ROUTES: Readonly<Record<TaskClass, readonly ProviderId[]>> 
   QA: ['openrouter', 'claude-cli'],
   VOICE_ANSWER: ['openrouter'],
   UTILITY: ['openrouter'],
+  // Photos: heavy analysis on the owner's subscription (claude-cli, OWNER origin only), else a
+  // verified :free OpenRouter vision model. Never local CPU vision (too heavy for this host).
+  VISION: ['claude-cli', 'openrouter'],
+  VISION_QUICK: ['openrouter'],
 };
 
 /** Interactive tasks may use the OpenRouter interactive reserve; batch tasks may not. */
-export const INTERACTIVE_TASKS: readonly TaskClass[] = ['QA', 'VOICE_ANSWER'];
+export const INTERACTIVE_TASKS: readonly TaskClass[] = ['QA', 'VOICE_ANSWER', 'VISION', 'VISION_QUICK'];
 export const isInteractive = (task: TaskClass): boolean => INTERACTIVE_TASKS.includes(task);
 
 /** Providers that send text to a third party (everything except a local Ollama). */

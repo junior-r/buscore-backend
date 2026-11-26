@@ -1,3 +1,4 @@
+import { photoAnalysisSchema } from '../src/contexts/photos/domain/photo-analysis';
 import 'reflect-metadata';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -35,6 +36,9 @@ async function main(): Promise<void> {
   const aiFile = resolve(aiDir, 'concept-extraction.v1.schema.json');
   writeFileSync(aiFile, `${JSON.stringify(toContractJsonSchema(conceptExtractionSchema), null, 2)}\n`);
   console.log(`wrote ${aiFile}`);
+  const photoFile = resolve(aiDir, 'photo-analysis.v1.schema.json');
+  writeFileSync(photoFile, `${JSON.stringify(toContractJsonSchema(photoAnalysisSchema), null, 2)}\n`);
+  console.log(`wrote ${photoFile}`);
 }
 
 void main();

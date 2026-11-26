@@ -86,7 +86,7 @@ export function loadConfig(raw: NodeJS.ProcessEnv = process.env, read: ReadFile 
   const providers = enabledProviders(env);
   const freeFirstSettings = {
     enabledProviders: providers,
-    openRouterModels: env.OPENROUTER_MODELS,
+    openRouterModels: [...env.OPENROUTER_MODELS, ...env.OPENROUTER_VISION_MODELS],
     openRouterFreeOnly: env.OPENROUTER_FREE_ONLY,
     openRouterAllowPaid: env.OPENROUTER_ALLOW_PAID,
     claudeCliAuthMode: env.CLAUDE_CLI_AUTH_MODE,
