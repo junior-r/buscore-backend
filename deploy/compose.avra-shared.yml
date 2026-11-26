@@ -1,3 +1,6 @@
+# NOT used on the owner's workstation: it needs Avra's api/tusd attached to `ai-shared` (a change in
+# Avra) and makes BusCore's api fail to start while that network is missing. The supported path is
+# Avra's public URL (AVRA_BASE_URL in .env), which also matches the fixed webhook URL.
 # Optional overlay when Avra runs on the same host (D-1 open). The api joins Avra's network and
 # calls it directly instead of through the public tunnel:
 #   docker network create ai-shared   # once; attach Avra's api and tusd to it

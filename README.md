@@ -38,11 +38,12 @@ pnpm contracts:generate                                 # contracts/openapi.json
 
 Tools: Node 24 LTS, pnpm 11, Go 1.26+, uv, Docker. All free.
 
-## Production (first deploy)
+## Production (workstation, next to Avra)
 
 Follow `docs/production-checklist.md` (secrets, `.env`, Cloudflare Tunnel steps for the owner,
-Avra, backups). Always run the preflight first:
+Avra, backups). Then:
 
 ```bash
-scripts/deploy/preflight.sh
+scripts/deploy/prod.sh up       # preflight, volumes, images, migrations, start
+scripts/deploy/prod.sh status   # also: down | logs [svc] | backup | backup-media | models
 ```
