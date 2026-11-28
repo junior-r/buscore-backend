@@ -19,8 +19,8 @@ import {
 } from '../ports/visual.ports';
 import { visualSpec } from '../visual-specs';
 
-/** Prompt `prompts/schematic-extraction/v2.md` (circuit graphs; study kinds: see visual-specs.ts). */
-export const SCHEMATIC_PROMPT = { id: 'schematic-extraction', version: 'v2' } as const;
+/** Prompt `prompts/schematic-extraction/v3.md` (circuit graphs; study kinds: see visual-specs.ts). */
+export const SCHEMATIC_PROMPT = { id: 'schematic-extraction', version: 'v3' } as const;
 /** Claude Code has a large context; free models get the same cap (a 2 h lecture ≈ 120k chars). */
 export const MAX_TRANSCRIPT_CHARS = 60_000;
 

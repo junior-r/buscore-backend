@@ -343,6 +343,10 @@ describe('Knowledge, AI gateway and hybrid search (integration)', () => {
       return s.status === 'READY' ? s : null;
     }, 'schematic READY');
     expect(ready.graph.nodes).toHaveLength(3);
+    // Node evidence: the quoted VCORE line is grounded and timed, the invented PSU quote is dropped.
+    const node = (id: string) => ready.graph.nodes.find((n: { id: string }) => n.id === id);
+    expect(node('vcore')).toMatchObject({ evidence: { quote: expect.stringMatching(/vcore/i) }, startMs: expect.any(Number) });
+    expect(node('psu12v')).toMatchObject({ evidence: null, startMs: null });
     expect(ready.mermaid).toContain('psu12v ==> vrm_phase');
     expect(ready.dot).toContain('vrm_phase -> vcore');
     expect(llm.bridgeCalls).toBeGreaterThan(bridgeBefore);

@@ -30,6 +30,10 @@ export const bsgSchema = z
           level: z.number().int().min(0).max(3).describe('0 = top level; deeper levels are details'),
           voltage: z.string().max(20).nullable().describe('e.g. "1.2 V", "5 V"'),
           conceptName: z.string().max(160).nullable().describe('Name of a concept from the list, when the node is one'),
+          evidence: z
+            .object({ segmentFrom: z.number().int().min(0), segmentTo: z.number().int().min(0), quote: z.string().min(1).max(300) })
+            .nullable()
+            .describe('Exact words from the transcript about this node and their line numbers, or null'),
         }),
       )
       .min(1)
@@ -60,6 +64,35 @@ export const bsgSchema = z
   .meta({ title: 'bsg.v1' });
 
 export type Bsg = z.infer<typeof bsgSchema>;
+type Evidence = NonNullable<Bsg['nodes'][number]['evidence']>;
+
+/** A graph as stored and served: each node with the class time of its grounded evidence. */
+export interface PlacedBsg extends Omit<Bsg, 'nodes'> {
+  readonly nodes: (Bsg['nodes'][number] & { readonly startMs: number | null })[];
+}
+
+/**
+ * Keeps a node's evidence only when `ground` accepts its quote (returns the cleaned quote) and
+ * adds the class time of the first cited line; other nodes stay, without a jump to the audio.
+ */
+export function placeBsg(g: Bsg, segments: readonly { readonly idx: number; readonly startMs: number }[], ground: (e: Evidence) => string | null): PlacedBsg {
+  const startOf = new Map(segments.map((s) => [s.idx, s.startMs]));
+  return {
+    ...g,
+    nodes: g.nodes.map((n) => {
+      const quote = n.evidence ? ground(n.evidence) : null;
+      if (!n.evidence || quote === null) return { ...n, evidence: null, startMs: null };
+      return { ...n, evidence: { ...n.evidence, quote }, startMs: startOf.get(Math.min(n.evidence.segmentFrom, n.evidence.segmentTo)) ?? null };
+    }),
+  };
+}
+
+/** Graphs stored before node evidence existed read as nodes without evidence. */
+export function storedBsg(raw: unknown): PlacedBsg | null {
+  if (raw === null || typeof raw !== 'object') return null;
+  const g = raw as PlacedBsg;
+  return { ...g, nodes: g.nodes.map((n) => ({ ...n, evidence: n.evidence ?? null, startMs: n.startMs ?? null })) };
+}
 
 /**
  * Structural rules Zod cannot express per field (§5.4 validation rules). Returns human-readable
@@ -71,6 +104,7 @@ export function bsgProblems(g: Bsg): string[] {
   for (const n of g.nodes) {
     if (ids.has(n.id)) problems.push(`duplicate node id "${n.id}"`);
     ids.add(n.id);
+    if (n.evidence && n.evidence.segmentTo < n.evidence.segmentFrom) problems.push(`node "${n.id}" evidence ends before it starts`);
   }
   g.edges.forEach((e, i) => {
     if (!ids.has(e.from)) problems.push(`edges[${i}].from "${e.from}" is not a node`);

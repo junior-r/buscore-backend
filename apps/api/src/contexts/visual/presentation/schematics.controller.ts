@@ -29,6 +29,10 @@ const timedSimulation = simulationSchema.extend({
   steps: z.array(simulationSchema.shape.steps.element.extend({ startMs: z.number().int(), endMs: z.number().int() })),
 });
 
+const placedBsg = bsgSchema.extend({
+  nodes: z.array(bsgSchema.shape.nodes.element.extend({ startMs: z.number().int().nullable().describe('Class time of its grounded evidence (null: none)') })),
+});
+
 const schematicSchema = z.object({
   id: z.uuid(),
   sessionId: z.uuid(),
@@ -38,7 +42,7 @@ const schematicSchema = z.object({
   statusCode,
   title: z.string().nullable(),
   focus: z.string().nullable().describe('Part of the class it covers (from a suggestion), null = all'),
-  graph: bsgSchema.nullable().describe('Circuit kinds: BusCore Schematic Graph v1 (source of truth)'),
+  graph: placedBsg.nullable().describe('Circuit kinds: BusCore Schematic Graph v1 (source of truth); nodes carry the class time of their grounded evidence'),
   // One typed field per study kind (no polymorphic union: generated clients decode it as is).
   mindMap: mindMapSchema.nullable().describe('MIND_MAP only'),
   diagnosticFlow: diagnosticFlowSchema.nullable().describe('DIAGNOSTIC_FLOW only'),

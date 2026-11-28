@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bsgProblems, validBsgSchema, type Bsg } from './bsg';
+import { bsgProblems, placeBsg, storedBsg, validBsgSchema, type Bsg } from './bsg';
 import { toDot, toMermaid, toWaveDrom } from './renderers';
 
 const tree: Bsg = {
@@ -7,9 +7,9 @@ const tree: Bsg = {
   kind: 'POWER_TREE',
   title: 'Árbol de alimentación de la CPU',
   nodes: [
-    { id: 'psu12v', label: 'PSU 12 V', type: 'RAIL', level: 0, voltage: '12 V', conceptName: null },
-    { id: 'vrm', label: 'VRM "fase"', type: 'STAGE', level: 0, voltage: null, conceptName: 'VRM phase' },
-    { id: 'vcore', label: 'VCORE', type: 'RAIL', level: 1, voltage: '1.2 V', conceptName: 'VCORE' },
+    { id: 'psu12v', label: 'PSU 12 V', type: 'RAIL', level: 0, voltage: '12 V', conceptName: null, evidence: null },
+    { id: 'vrm', label: 'VRM "fase"', type: 'STAGE', level: 0, voltage: null, conceptName: 'VRM phase', evidence: null },
+    { id: 'vcore', label: 'VCORE', type: 'RAIL', level: 1, voltage: '1.2 V', conceptName: 'VCORE', evidence: null },
   ],
   edges: [
     { from: 'psu12v', to: 'vrm', type: 'POWERS', label: null },
@@ -24,7 +24,7 @@ const sequence: Bsg = {
   kind: 'POWER_SEQUENCE',
   title: 'S5 → S0',
   edges: [],
-  nodes: [{ id: 'pch', label: 'PCH', type: 'IC', level: 0, voltage: null, conceptName: null }],
+  nodes: [{ id: 'pch', label: 'PCH', type: 'IC', level: 0, voltage: null, conceptName: null, evidence: null }],
   sequence: [
     { order: 1, signal: '5VSB', event: 'RISES', after: null },
     { order: 2, signal: 'RSMRST#', event: 'DEASSERTS', after: '5VSB' },
@@ -104,5 +104,45 @@ describe('renderers', () => {
         { name: 'VCORE', wave: '0....1' },
       ],
     });
+  });
+});
+
+describe('node evidence', () => {
+  const g: Bsg = {
+    schema: 'bsg.v1',
+    kind: 'POWER_TREE',
+    title: 'VRM',
+    nodes: [
+      { id: 'vrm', label: 'VRM', type: 'STAGE', level: 0, voltage: null, conceptName: null, evidence: { segmentFrom: 2, segmentTo: 3, quote: '«el VRM baja a 1.2 V»' } },
+      { id: 'cpu', label: 'CPU', type: 'IC', level: 0, voltage: null, conceptName: null, evidence: { segmentFrom: 1, segmentTo: 1, quote: 'inventado' } },
+      { id: 'ram', label: 'RAM', type: 'IC', level: 0, voltage: null, conceptName: null, evidence: null },
+    ],
+    edges: [
+      { from: 'vrm', to: 'cpu', type: 'POWERS', label: null },
+      { from: 'vrm', to: 'ram', type: 'POWERS', label: null },
+    ],
+    sequence: [],
+    sources: [],
+  };
+
+  it('keeps grounded evidence with its class time, drops the rest', () => {
+    const segments = [0, 1, 2, 3].map((idx) => ({ idx, startMs: idx * 1000 }));
+    const placed = placeBsg(g, segments, (e) => (e.quote.includes('VRM') ? 'el VRM baja a 1.2 V' : null));
+    expect(placed.nodes.map((n) => [n.id, n.startMs, n.evidence?.quote ?? null])).toEqual([
+      ['vrm', 2000, 'el VRM baja a 1.2 V'],
+      ['cpu', null, null],
+      ['ram', null, null],
+    ]);
+  });
+
+  it('reports evidence ranges that end before they start', () => {
+    const bad = { ...g, nodes: [{ ...g.nodes[0]!, evidence: { segmentFrom: 4, segmentTo: 3, quote: 'x' } }, g.nodes[1]!, g.nodes[2]!] };
+    expect(bsgProblems(bad)).toContain('node "vrm" evidence ends before it starts');
+  });
+
+  it('reads graphs stored before node evidence existed', () => {
+    const legacy = { ...g, nodes: g.nodes.map(({ evidence: _e, ...n }) => n) };
+    expect(storedBsg(legacy)?.nodes.every((n) => n.evidence === null && n.startMs === null)).toBe(true);
+    expect(storedBsg(null)).toBeNull();
   });
 });

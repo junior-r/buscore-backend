@@ -57,15 +57,19 @@ export function cannedExtraction(prompt: string): unknown {
 
 /** A small, valid power tree built from the lines that mention VRM/VCORE (BSG v1). */
 export function cannedSchematic(prompt: string): unknown {
-  const lines = [...prompt.matchAll(/^\[(\d+)\] (.*)$/gm)].map((m) => Number(m[1]));
+  const matches = [...prompt.matchAll(/^\[(\d+)\] (.*)$/gm)];
+  const lines = matches.map((m) => Number(m[1]));
+  // The VCORE node cites its line verbatim (grounded); the PSU node invents one (dropped).
+  const vcoreLine = matches.find((m) => /vcore/i.test(m[2]!));
+  const vcoreEvidence = vcoreLine ? { segmentFrom: Number(vcoreLine[1]), segmentTo: Number(vcoreLine[1]), quote: vcoreLine[2]!.trim() } : null;
   return {
     schema: 'bsg.v1',
     kind: 'POWER_TREE',
     title: 'Alimentación del VCORE',
     nodes: [
-      { id: 'psu12v', label: 'PSU 12 V', type: 'RAIL', level: 0, voltage: '12 V', conceptName: null },
-      { id: 'vrm_phase', label: 'Fase del VRM', type: 'STAGE', level: 0, voltage: null, conceptName: 'VRM phase' },
-      { id: 'vcore', label: 'VCORE', type: 'RAIL', level: 0, voltage: '1.2 V', conceptName: 'VCORE' },
+      { id: 'psu12v', label: 'PSU 12 V', type: 'RAIL', level: 0, voltage: '12 V', conceptName: null, evidence: { segmentFrom: 0, segmentTo: 0, quote: 'la fuente entrega doce voltios estables siempre' } },
+      { id: 'vrm_phase', label: 'Fase del VRM', type: 'STAGE', level: 0, voltage: null, conceptName: 'VRM phase', evidence: null },
+      { id: 'vcore', label: 'VCORE', type: 'RAIL', level: 0, voltage: '1.2 V', conceptName: 'VCORE', evidence: vcoreEvidence },
     ],
     edges: [
       { from: 'psu12v', to: 'vrm_phase', type: 'POWERS', label: null },

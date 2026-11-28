@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 import { groundEvidence } from '../../knowledge/application';
-import { validBsgSchema, type Bsg } from '../domain/bsg';
+import { placeBsg, validBsgSchema, type Bsg } from '../domain/bsg';
 import { toDot, toMermaid, toWaveDrom } from '../domain/renderers';
 import {
   componentsProblems,
@@ -37,11 +37,21 @@ const withRules = <S extends z.ZodType>(schema: S, rules: (value: z.infer<S>) =>
     for (const message of rules(value as z.infer<S>)) ctx.addIssue({ code: 'custom', message });
   }) as unknown as z.ZodType<z.infer<S>>;
 
+/** Quote → cleaned quote when it is grounded in the cited lines, else null. */
+const grounder = (session: SessionContent) => {
+  const text = new Map(session.segments.map((x) => [x.idx, x.text]));
+  return (evidence: { segmentFrom: number; segmentTo: number; quote: string }) => {
+    const check = groundEvidence(evidence, text);
+    return check.grounded ? check.quote : null;
+  };
+};
+
+/** Circuit graphs: node evidence is kept only when grounded, with its class time (v3 asks for it). */
 const graph: VisualSpec<Bsg> = {
-  prompt: { id: 'schematic-extraction', version: 'v2' },
+  prompt: { id: 'schematic-extraction', version: 'v3' },
   schemaName: 'bsg_v1',
   schema: validBsgSchema,
-  build: (g) => ({ title: g.title, graph: g, content: null, mermaid: toMermaid(g), dot: toDot(g), wavedrom: toWaveDrom(g) }),
+  build: (g, session) => ({ title: g.title, graph: placeBsg(g, session.segments, grounder(session)), content: null, mermaid: toMermaid(g), dot: toDot(g), wavedrom: toWaveDrom(g) }),
 };
 
 const mindMap: VisualSpec<z.infer<typeof mindMapSchema>> = {
@@ -90,14 +100,7 @@ const simulation = (session: SessionContent): VisualSpec<Simulation> => ({
   prompt: { id: 'topic-simulation', version: 'v1' },
   schemaName: 'sim_v1',
   schema: withRules(simulationSchema, (s) => simulationProblems(s, session.segments.at(-1)?.idx ?? 0)),
-  build: (s, ses) => {
-    const text = new Map(ses.segments.map((x) => [x.idx, x.text]));
-    const ground = (evidence: { segmentFrom: number; segmentTo: number; quote: string }) => {
-      const check = groundEvidence(evidence, text);
-      return check.grounded ? check.quote : null;
-    };
-    return { title: s.title, graph: null, content: timeSimulation(s, ses.segments, ground), mermaid: null, dot: null, wavedrom: null };
-  },
+  build: (s, ses) => ({ title: s.title, graph: null, content: timeSimulation(s, ses.segments, grounder(ses)), mermaid: null, dot: null, wavedrom: null }),
 });
 
 /** The spec for a kind (the timeline's and simulation's rules depend on the session's last line). */
