@@ -1,13 +1,15 @@
 import { z } from 'zod';
 import { SCHEMATIC_KINDS, type SchematicKind } from './bsg';
+import { COMPONENT_SYMBOLS } from './component-symbols';
+import type { TimedSimulation } from './simulation';
 
 /**
- * Study visuals beyond circuit graphs: a mind map, a diagnostic decision flow, the class timeline
- * and the class's key components. Each kind has its own LLM output schema (validated with Zod +
+ * Study visuals beyond circuit graphs: a mind map, a diagnostic decision flow, the class timeline,
+ * the class's key components and a topic simulation (sim.v1, `simulation.ts`). Each kind has its own LLM output schema (validated with Zod +
  * structural rules, one repair through the gateway) and, where it makes sense, a deterministic
  * Mermaid renderer. Optional values are nullable (strict JSON Schema requires every property).
  */
-export const STUDY_KINDS = ['MIND_MAP', 'DIAGNOSTIC_FLOW', 'CLASS_TIMELINE', 'KEY_COMPONENTS'] as const;
+export const STUDY_KINDS = ['MIND_MAP', 'DIAGNOSTIC_FLOW', 'CLASS_TIMELINE', 'KEY_COMPONENTS', 'SIMULATION'] as const;
 export type StudyKind = (typeof STUDY_KINDS)[number];
 
 /** Every kind a session visual can have: the BSG circuit graphs plus the study visuals. */
@@ -166,27 +168,7 @@ export function timeTimeline(t: Timeline, segments: readonly { readonly idx: num
 
 // --- Key components -------------------------------------------------------------------------
 
-/** Schematic symbols the clients can draw (no images from the internet). */
-export const COMPONENT_SYMBOLS = [
-  'MOSFET_N',
-  'MOSFET_P',
-  'BJT_NPN',
-  'BJT_PNP',
-  'DIODE',
-  'ZENER',
-  'SCHOTTKY',
-  'LED',
-  'RESISTOR',
-  'CAPACITOR',
-  'CAPACITOR_POLARIZED',
-  'INDUCTOR',
-  'TRANSFORMER',
-  'FUSE',
-  'CRYSTAL',
-  'IC',
-  'CONNECTOR',
-  'OTHER',
-] as const;
+export { COMPONENT_SYMBOLS } from './component-symbols';
 
 export const componentsSchema = z
   .object({
@@ -219,7 +201,7 @@ export interface PlacedComponents extends KeyComponents {
 }
 
 /** What a study visual stores in `content`. */
-export type StudyContent = MindMap | DiagnosticFlow | TimedTimeline | PlacedComponents;
+export type StudyContent = MindMap | DiagnosticFlow | TimedTimeline | PlacedComponents | TimedSimulation;
 
 export function componentsProblems(c: KeyComponents): string[] {
   const seen = new Set<string>();

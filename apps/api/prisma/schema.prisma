@@ -793,6 +793,7 @@ enum SchematicKind {
   DIAGNOSTIC_FLOW
   CLASS_TIMELINE
   KEY_COMPONENTS
+  SIMULATION
 }
 
 enum SchematicStatus {
@@ -809,12 +810,14 @@ model Schematic {
   kind         SchematicKind
   status       SchematicStatus
   statusReason String?         @map("status_reason") @db.VarChar(300)
+  /// AI_QUOTA_WAIT, TRANSCRIPT_NOT_READY, AI_NO_PROVIDER, AI_INVALID_OUTPUT, NOT_GROUNDED (clients map it).
+  statusCode   String?         @map("status_code") @db.VarChar(40)
   title        String?         @db.VarChar(200)
   /// What to focus on (from an AI suggestion); part of the prompt.
   focus        String?         @db.VarChar(160)
   /// BSG v1 (validated: unique ids, edges to existing nodes, ≤ 40 nodes, increasing sequence).
   graph        Json?
-  /// Study visuals (mindmap.v1, diagflow.v1, timeline.v1 with times, components.v1 grounded).
+  /// Study visuals (mindmap.v1, diagflow.v1, timeline.v1 with times, components.v1 grounded, sim.v1 timed).
   content      Json?
   mermaid      String?
   dot          String?
@@ -836,6 +839,7 @@ model VisualSuggestion {
   sessionId    String          @map("session_id") @db.Uuid
   status       SchematicStatus
   statusReason String?         @map("status_reason") @db.VarChar(300)
+  statusCode   String?         @map("status_code") @db.VarChar(40)
   /// visual-suggestions.v1 `suggestions` array.
   items        Json?
   aiRunId      String?         @map("ai_run_id") @db.Uuid

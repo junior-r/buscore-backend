@@ -222,7 +222,18 @@ BullMQ `visual-suggestions`, reconciled with schematics) and `GET …/visual-sug
 run, readers). Concept map without AI: `GET /api/v1/sessions/:id/concept-map` (concepts mentioned
 in the class's current transcripts + relations among them; students VERIFIED only, reviewers also
 UNVERIFIED with `verified: false`). LLM output schemas: `contracts/ai/{bsg,mindmap,diagflow,
-timeline,components,visual-suggestions}.v1.schema.json`.
+timeline,components,sim,visual-suggestions}.v1.schema.json`.
+Topic simulation (`SIMULATION`, `domain/simulation.ts`, sim.v1, prompt `topic-simulation@v1`,
+task SCHEMATIC): pieces (≤ 24, NODE_TYPES + optional `symbol`, role/notes/value, optional
+`evidence`), links (EDGE_TYPES) and 2–20 steps (`active` pieces, `flows` ON/OFF/PULSE per link,
+`readings`, line range; steps never start before the previous one). `timeSimulation` adds
+`startMs/endMs` per step and keeps a piece's evidence only if `groundEvidence` passes (else
+`evidence: null, startMs: null`; the piece stays). Served as `Schematic.simulation`.
+`visual-suggestions@v2` can suggest it. Waiting/failed visuals and suggestion runs carry
+`statusCode` (`AI_QUOTA_WAIT`, `TRANSCRIPT_NOT_READY`, `AI_NO_PROVIDER`, `AI_INVALID_OUTPUT`,
+`NOT_GROUNDED`; column `status_code`); clients pick wording by code, `statusReason` is a log line.
+Android ≤ the build before `enumUnknownDefaultCase` fails on unknown kinds: raise
+`min_supported_version_code` before serving a new kind.
 
 Phase 4 active recall (`contexts/study`): `domain/scheduling.ts` (ts-fsrs 6, MIT; a card's state is
 always rebuilt by replaying its review logs in time order, so offline batches synced late or twice

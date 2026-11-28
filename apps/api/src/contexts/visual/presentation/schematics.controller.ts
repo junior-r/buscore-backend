@@ -4,13 +4,18 @@ import { createZodDto, ZodResponse } from 'nestjs-zod';
 import { z } from 'zod';
 import { CurrentPrincipal } from '../../../platform/auth-guards/decorators';
 import type { Principal } from '../../identity/application';
-import type { Schematic, SuggestionRun } from '../application/ports/visual.ports';
+import { VISUAL_STATUS_CODES, type Schematic, type SuggestionRun } from '../application/ports/visual.ports';
 import { RequestSchematic, SchematicQueries } from '../application/use-cases/schematic.use-cases';
 import { RequestSuggestions, SessionVisualQueries } from '../application/use-cases/suggestions.use-cases';
 import { bsgSchema } from '../domain/bsg';
+import { simulationSchema } from '../domain/simulation';
 import { componentsSchema, diagnosticFlowSchema, mindMapSchema, suggestionsSchema, timelineSchema, VISUAL_KINDS } from '../domain/study-visuals';
 
 const status = z.enum(['PENDING', 'WAITING_QUOTA', 'READY', 'FAILED']).describe('WAITING_QUOTA resumes automatically at retryAt');
+const statusCode = z
+  .enum(VISUAL_STATUS_CODES)
+  .nullable()
+  .describe('Why it waits or failed (pick the message by code; statusReason is a log line). Null when READY/PENDING or for older rows');
 
 const timedTimeline = timelineSchema.extend({
   sections: z.array(timelineSchema.shape.sections.element.extend({ startMs: z.number().int(), endMs: z.number().int() })),
@@ -19,12 +24,18 @@ const placedComponents = componentsSchema.extend({
   components: z.array(componentsSchema.shape.components.element.extend({ startMs: z.number().int().describe('Class time of the evidence') })),
 });
 
+const timedSimulation = simulationSchema.extend({
+  pieces: z.array(simulationSchema.shape.pieces.element.extend({ startMs: z.number().int().nullable().describe('Class time of its grounded evidence (null: no grounded quote)') })),
+  steps: z.array(simulationSchema.shape.steps.element.extend({ startMs: z.number().int(), endMs: z.number().int() })),
+});
+
 const schematicSchema = z.object({
   id: z.uuid(),
   sessionId: z.uuid(),
   kind: z.enum(VISUAL_KINDS),
   status,
   statusReason: z.string().nullable(),
+  statusCode,
   title: z.string().nullable(),
   focus: z.string().nullable().describe('Part of the class it covers (from a suggestion), null = all'),
   graph: bsgSchema.nullable().describe('Circuit kinds: BusCore Schematic Graph v1 (source of truth)'),
@@ -33,6 +44,7 @@ const schematicSchema = z.object({
   diagnosticFlow: diagnosticFlowSchema.nullable().describe('DIAGNOSTIC_FLOW only'),
   timeline: timedTimeline.nullable().describe('CLASS_TIMELINE only: sections with class times'),
   components: placedComponents.nullable().describe('KEY_COMPONENTS only: grounded components with the class time of their evidence'),
+  simulation: timedSimulation.nullable().describe('SIMULATION only: pieces, links and timed steps (sim.v1)'),
   mermaid: z.string().nullable().describe('Render client-side with securityLevel "strict" (circuit kinds, MIND_MAP, DIAGNOSTIC_FLOW)'),
   dot: z.string().nullable(),
   wavedrom: z.object({ signal: z.array(z.object({ name: z.string(), wave: z.string() })), head: z.object({ text: z.string() }) }).nullable(),
@@ -53,6 +65,7 @@ const suggestionRunSchema = z
     sessionId: z.uuid(),
     status,
     statusReason: z.string().nullable(),
+    statusCode,
     items: suggestionsSchema.shape.suggestions.nullable().describe('READY only: 2–5 visuals that fit the class, best first'),
     retryAt: z.iso.datetime().nullable(),
     createdAt: z.iso.datetime(),
@@ -86,6 +99,7 @@ const toRunDto = (r: SuggestionRun): SuggestionRunDto => ({
   sessionId: r.sessionId,
   status: r.status,
   statusReason: r.statusReason,
+  statusCode: r.statusCode,
   items: r.items ? [...r.items] : null,
   retryAt: r.retryAt?.toISOString() ?? null,
   createdAt: r.createdAt.toISOString(),
@@ -99,6 +113,7 @@ const toDto = ({ content, ...s }: Schematic): SchematicDto => ({
   diagnosticFlow: content?.schema === 'diagflow.v1' ? content : null,
   timeline: content?.schema === 'timeline.v1' ? (content as SchematicDto['timeline']) : null,
   components: content?.schema === 'components.v1' ? (content as SchematicDto['components']) : null,
+  simulation: content?.schema === 'sim.v1' ? (content as SchematicDto['simulation']) : null,
   wavedrom: s.wavedrom ? { signal: [...s.wavedrom.signal], head: s.wavedrom.head } : null,
   retryAt: s.retryAt?.toISOString() ?? null,
   createdAt: s.createdAt.toISOString(),

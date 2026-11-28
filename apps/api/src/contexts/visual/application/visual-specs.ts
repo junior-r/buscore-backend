@@ -17,18 +17,19 @@ import {
   timeTimeline,
   type VisualKind,
 } from '../domain/study-visuals';
-import type { SessionContent, VisualOutput } from './ports/visual.ports';
+import { simulationProblems, simulationSchema, timeSimulation, type Simulation } from '../domain/simulation';
+import type { SessionContent, VisualOutput, VisualStatusCode } from './ports/visual.ports';
 
 /**
  * How each visual kind is generated: prompt, output schema (Zod + structural rules, so the gateway
  * repairs once) and the deterministic step from the validated answer to what is stored. `build`
- * returns a reason instead of output when the answer is unusable (e.g. nothing grounded).
+ * returns a code + reason instead of output when the answer is unusable (e.g. nothing grounded).
  */
 export interface VisualSpec<T> {
   readonly prompt: { readonly id: string; readonly version: string };
   readonly schemaName: string;
   readonly schema: z.ZodType<T>;
-  build(value: T, session: SessionContent): VisualOutput | { readonly unusable: string };
+  build(value: T, session: SessionContent): VisualOutput | { readonly unusable: string; readonly code: VisualStatusCode };
 }
 
 const withRules = <S extends z.ZodType>(schema: S, rules: (value: z.infer<S>) => string[]) =>
@@ -76,12 +77,30 @@ const components: VisualSpec<z.infer<typeof componentsSchema>> = {
       const check = groundEvidence(item.evidence, text);
       return check.grounded ? [{ ...item, evidence: { ...item.evidence, quote: check.quote }, startMs: startOf.get(Math.min(item.evidence.segmentFrom, item.evidence.segmentTo)) ?? 0 }] : [];
     });
-    if (grounded.length === 0) return { unusable: 'Ningún componente propuesto por la IA está respaldado por la transcripción' };
+    if (grounded.length === 0) return { code: 'NOT_GROUNDED', unusable: 'Ningún componente propuesto por la IA está respaldado por la transcripción' };
     return { title: c.title, graph: null, content: { ...c, components: grounded }, mermaid: null, dot: null, wavedrom: null };
   },
 };
 
-/** The spec for a kind (the timeline's rules depend on the session's last line). */
+/**
+ * Topic simulation: steps are timed from their line ranges; a piece keeps its quote only when it
+ * is grounded in the cited lines (otherwise it stays, without a jump to the audio).
+ */
+const simulation = (session: SessionContent): VisualSpec<Simulation> => ({
+  prompt: { id: 'topic-simulation', version: 'v1' },
+  schemaName: 'sim_v1',
+  schema: withRules(simulationSchema, (s) => simulationProblems(s, session.segments.at(-1)?.idx ?? 0)),
+  build: (s, ses) => {
+    const text = new Map(ses.segments.map((x) => [x.idx, x.text]));
+    const ground = (evidence: { segmentFrom: number; segmentTo: number; quote: string }) => {
+      const check = groundEvidence(evidence, text);
+      return check.grounded ? check.quote : null;
+    };
+    return { title: s.title, graph: null, content: timeSimulation(s, ses.segments, ground), mermaid: null, dot: null, wavedrom: null };
+  },
+});
+
+/** The spec for a kind (the timeline's and simulation's rules depend on the session's last line). */
 export function visualSpec(kind: VisualKind, session: SessionContent): VisualSpec<unknown> {
   if (isGraphKind(kind)) return graph as VisualSpec<unknown>;
   switch (kind) {
@@ -93,5 +112,7 @@ export function visualSpec(kind: VisualKind, session: SessionContent): VisualSpe
       return timeline(session) as VisualSpec<unknown>;
     case 'KEY_COMPONENTS':
       return components as VisualSpec<unknown>;
+    case 'SIMULATION':
+      return simulation(session) as VisualSpec<unknown>;
   }
 }
