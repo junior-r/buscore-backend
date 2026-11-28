@@ -206,6 +206,23 @@ prompt `schematic-extraction@v1`; origin OWNER only when the owner asks about th
 else MEMBER → OpenRouter `:free`); out of quota → `WAITING_QUOTA` + delayed retry; reconciler tick.
 API: `POST/GET /api/v1/sessions/:id/schematics`, `GET /api/v1/schematics/:id` (read = session read
 grant). Table `schematics` (one row per generation; versions/manual edits later).
+Study visuals (same table/queue/lifecycle): kinds `MIND_MAP` (mindmap.v1 → Mermaid `mindmap`),
+`DIAGNOSTIC_FLOW` (diagflow.v1: CHECK yes/no, ACTION next, RESULT; no cycles; → Mermaid
+flowchart TD), `CLASS_TIMELINE` (timeline.v1, increasing sections; stored with `startMs/endMs`
+class times) and `KEY_COMPONENTS` (components.v1, ≤ 8 most critical, `symbol` enum drawn by the
+clients; only components whose `evidence` passes `groundEvidence` are kept, else FAILED). Domain:
+`visual/domain/study-visuals.ts`; per-kind prompt/schema/post-processing in
+`application/visual-specs.ts`; prompts `mind-map`, `diagnostic-flow`, `class-timeline`,
+`key-components` (v1) and `schematic-extraction@v2` (adds `{{focus}}` and a clarity rule).
+`schematics.content` holds study content (served as one typed field per kind: `mindMap`,
+`diagnosticFlow`, `timeline`, `components`; no polymorphic union, so generated clients decode it),
+`schematics.focus` the part of the class (from a suggestion). AI suggestions: `POST /api/v1/sessions/:id/visual-suggestions` (reviewers; prompt
+`visual-suggestions@v1`, 2–5 distinct kinds with title/reason/focus; table `visual_suggestions`,
+BullMQ `visual-suggestions`, reconciled with schematics) and `GET …/visual-suggestions` (latest
+run, readers). Concept map without AI: `GET /api/v1/sessions/:id/concept-map` (concepts mentioned
+in the class's current transcripts + relations among them; students VERIFIED only, reviewers also
+UNVERIFIED with `verified: false`). LLM output schemas: `contracts/ai/{bsg,mindmap,diagflow,
+timeline,components,visual-suggestions}.v1.schema.json`.
 
 Phase 4 active recall (`contexts/study`): `domain/scheduling.ts` (ts-fsrs 6, MIT; a card's state is
 always rebuilt by replaying its review logs in time order, so offline batches synced late or twice
@@ -225,7 +242,7 @@ needs ≥ 1 citation to a real excerpt, otherwise EXCERPTS_ONLY; sessions whose 
 external AI are dropped from the prompt; no quota → ranked excerpts. `POST /api/v1/qa/ask`.
 Voice: `LiveSpeechRecognizer` port + `AvraLiveRecognizer` (transcription context, `live:transcribe`
 token `AVRA_LIVE_TOKEN_FILE`) → answer → `speakable()` pronunciation lexicon → ml-worker Piper TTS
-(`/v1/tts`, CPU, CC0 voice `es_ES-davefx-medium`; Piper is GPL-3.0 and runs as a separate process)
+(`/v1/tts`, CPU, Apache-2.0 voice `es_MX-claude-high`; Piper is GPL-3.0 and runs as a separate process)
 → WAV cached by content hash in `TTS_DIR`. `POST /api/v1/voice/ask` (raw audio ≤ 2 MB; 503
 `LIVE_ENGINE_UNAVAILABLE` → client STT + `/qa/ask`), `POST /api/v1/voice/speak`,
 `GET /api/v1/voice/audio/:id` (all need `voice:use`).
@@ -274,6 +291,20 @@ Ingestion rules:
   `ingestion/domain/audio-job-state.ts`; its unit test covers the full matrix.
 - Pipeline steps are enqueued from outbox events or by the sweeper/reconciler with deterministic
   BullMQ ids (`<step>.<jobId>.<attempt>`, no `:`); every step must be idempotent.
+- **FIFO submission:** audio goes to the provider in upload order (`audio_jobs.created_at`, all
+  owners: Avra has one GPU queue). `SubmitToTranscription` waits (re-check every
+  `QUEUE_RECHECK_MS` via `submitLater`) while an older job is in `AWAITING_SUBMISSION`
+  (UPLOADED, PREPARING, READY_FOR_TRANSCRIPTION, WAITING_TRANSCRIPTION_API, SUBMITTING); failed,
+  cancelled and still-uploading jobs never hold the queue; a job that already sent bytes keeps
+  going. The submit queue runs with concurrency 1. Self-rescheduling steps use `runSlot(delay)` ids
+  so a re-enqueue from inside a run never collides with its own active id.
+- **Progress:** Avra sends no progress webhook, so `TrackRemoteJob` polls every
+  `REMOTE_PROGRESS_POLL_MS` (15 s) while TRANSCRIBING and 4× that while QUEUED, stores
+  `remote_progress` and sends a progress-only SSE `audio-job.updated` (state = previousState) through
+  the `JOB_PROGRESS_NOTIFIER` port. `shared-kernel/domain/job-progress.ts` maps state + provider
+  progress to one 0..1 bar (transcription = 15–80 %). `SessionJob` (latestJob and each asset's job)
+  exposes `progress`, `stageProgress`, `queueAhead` (older uploads still to be sent) and
+  `remoteStatus`.
 - Provider errors are classified in the adapter (`TranscriptionProviderError.category`) and turned
   into transitions by `ProviderFailures` (§6.6). Only rejected input fails permanently.
 - Integration tests use fakes for Avra and the media-worker (`test/support/`), real Postgres

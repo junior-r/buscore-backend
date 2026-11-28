@@ -19,9 +19,9 @@ class Settings(BaseSettings):
     embed_batch: int = Field(default=16, ge=1, le=128)
     max_texts: int = Field(default=64, ge=1, le=512)
     max_text_chars: int = Field(default=20_000, ge=100)
-    # Piper voice (CC0 es_ES-davefx-medium); `<tts_voice_dir>/<tts_voice>.onnx` + `.onnx.json`.
+    # Piper voice (Apache-2.0 es_MX-claude-high, natural Mexican Spanish); `<tts_voice_dir>/<tts_voice>.onnx` + `.onnx.json`.
     tts_voice_dir: Path = Path("/models/piper")
-    tts_voice: str = "es_ES-davefx-medium"
+    tts_voice: str = "es_MX-claude-high"
     tts_max_chars: int = Field(default=600, ge=10, le=5000)
     tts_timeout_s: float = Field(default=30, gt=0)
     internal_token_file: Path | None = None

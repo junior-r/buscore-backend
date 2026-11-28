@@ -7,6 +7,8 @@ export const PIPELINE = Symbol('PIPELINE');
 export interface Pipeline {
   prepare(audioJobId: string): Promise<void>;
   submit(audioJobId: string, attempt: number): Promise<void>;
+  /** Re-check a submission later (an older job is still ahead in the queue). */
+  submitLater(audioJobId: string, attempt: number, delayMs: number): Promise<void>;
   checkRemote(audioJobId: string, attempt: number, delayMs: number): Promise<void>;
   processInbox(source: string, messageId: string): Promise<void>;
   index(audioJobId: string, attempt: number): Promise<void>;

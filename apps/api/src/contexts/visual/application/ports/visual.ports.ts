@@ -1,17 +1,23 @@
 import type { RequestOrigin } from '../../../ai-gateway/application';
-import type { Bsg, SchematicKind } from '../../domain/bsg';
+import type { Bsg } from '../../domain/bsg';
 import type { WaveDrom } from '../../domain/renderers';
+import type { StudyContent, VisualKind, VisualSuggestions } from '../../domain/study-visuals';
 
 export type SchematicStatus = 'PENDING' | 'WAITING_QUOTA' | 'READY' | 'FAILED';
 
 export interface Schematic {
   readonly id: string;
   readonly sessionId: string;
-  readonly kind: SchematicKind;
+  readonly kind: VisualKind;
   readonly status: SchematicStatus;
   readonly statusReason: string | null;
   readonly title: string | null;
+  /** What to focus on (from an AI suggestion). */
+  readonly focus: string | null;
+  /** Circuit kinds only. */
   readonly graph: Bsg | null;
+  /** Study kinds only (mind map, diagnostic flow, timeline, key components). */
+  readonly content: StudyContent | null;
   readonly mermaid: string | null;
   readonly dot: string | null;
   readonly wavedrom: WaveDrom | null;
@@ -24,16 +30,76 @@ export interface Schematic {
 export const SCHEMATIC_STORE = Symbol('SCHEMATIC_STORE');
 
 export interface SchematicStore {
-  create(input: { id: string; sessionId: string; kind: SchematicKind; requestedBy: string }): Promise<void>;
+  create(input: { id: string; sessionId: string; kind: VisualKind; focus: string | null; requestedBy: string }): Promise<void>;
   /** A PENDING or WAITING_QUOTA schematic of this kind for the session (requests are idempotent). */
-  findActive(sessionId: string, kind: SchematicKind): Promise<Schematic | null>;
+  findActive(sessionId: string, kind: VisualKind): Promise<Schematic | null>;
   get(id: string): Promise<Schematic | null>;
   listBySession(sessionId: string): Promise<Schematic[]>;
-  markReady(id: string, out: { title: string; graph: Bsg; mermaid: string; dot: string; wavedrom: WaveDrom | null; aiRunId: string }): Promise<void>;
+  markReady(id: string, out: VisualOutput & { aiRunId: string }): Promise<void>;
   markWaiting(id: string, retryAt: Date, reason: string): Promise<void>;
   markFailed(id: string, reason: string): Promise<void>;
   /** WAITING_QUOTA whose retry time passed, and PENDING untouched since `staleBefore`. */
   listDue(now: Date, staleBefore: Date, limit: number): Promise<{ id: string; requestedBy: string }[]>;
+}
+
+/** What a generation stores: a circuit graph (with its renderings) or study content. */
+export interface VisualOutput {
+  readonly title: string;
+  readonly graph: Bsg | null;
+  readonly content: StudyContent | null;
+  readonly mermaid: string | null;
+  readonly dot: string | null;
+  readonly wavedrom: WaveDrom | null;
+}
+
+export type SuggestedVisual = VisualSuggestions['suggestions'][number];
+
+export interface SuggestionRun {
+  readonly id: string;
+  readonly sessionId: string;
+  readonly status: SchematicStatus;
+  readonly statusReason: string | null;
+  readonly items: readonly SuggestedVisual[] | null;
+  readonly requestedBy: string;
+  readonly retryAt: Date | null;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
+}
+
+export const SUGGESTION_STORE = Symbol('SUGGESTION_STORE');
+
+/** Same lifecycle as schematics (PENDING → READY | WAITING_QUOTA → … | FAILED). */
+export interface SuggestionStore {
+  create(input: { id: string; sessionId: string; requestedBy: string }): Promise<void>;
+  findActive(sessionId: string): Promise<SuggestionRun | null>;
+  /** Newest run of the session, any status. */
+  latest(sessionId: string): Promise<SuggestionRun | null>;
+  get(id: string): Promise<SuggestionRun | null>;
+  markReady(id: string, items: readonly SuggestedVisual[], aiRunId: string): Promise<void>;
+  markWaiting(id: string, retryAt: Date, reason: string): Promise<void>;
+  markFailed(id: string, reason: string): Promise<void>;
+  listDue(now: Date, staleBefore: Date, limit: number): Promise<{ id: string }[]>;
+}
+
+export interface ConceptMap {
+  readonly nodes: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly kind: string;
+    readonly definition: string;
+    readonly verified: boolean;
+    readonly mentions: number;
+    /** First time the class talks about it (class audio time). */
+    readonly firstMs: number | null;
+  }[];
+  readonly edges: readonly { readonly from: string; readonly to: string; readonly type: string }[];
+}
+
+export const CONCEPT_MAP_SOURCE = Symbol('CONCEPT_MAP_SOURCE');
+
+/** Concepts mentioned in a session's current transcripts and the relations between them. */
+export interface ConceptMapSource {
+  forSession(sessionId: string, includeCandidates: boolean): Promise<ConceptMap>;
 }
 
 export const SESSION_CONTENT = Symbol('SESSION_CONTENT');
@@ -64,6 +130,8 @@ export const SCHEMATIC_JOBS = Symbol('SCHEMATIC_JOBS');
 export interface SchematicJobs {
   /** Deterministic job id `schematic.<id>.<run>`; `delayMs` > 0 while waiting for AI quota. */
   enqueue(schematicId: string, delayMs: number, run: string): Promise<void>;
+  /** Same for a suggestion run: `suggest.<id>.<run>`. */
+  enqueueSuggestions(runId: string, delayMs: number, run: string): Promise<void>;
 }
 
 export type { RequestOrigin };

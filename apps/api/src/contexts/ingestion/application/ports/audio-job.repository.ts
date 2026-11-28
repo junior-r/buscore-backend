@@ -50,6 +50,12 @@ export interface AudioJobRepository {
   transition(job: AudioJob, to: AudioJobState, reason: string | null, patch: JobPatch): Promise<boolean>;
   /** Same condition, no state change (e.g. persist the remote upload before sending bytes). */
   patch(job: AudioJob, patch: JobPatch): Promise<boolean>;
+  /**
+   * Jobs created before this one (upload order, all owners: the provider has one GPU queue) that
+   * still have to be sent to the provider. Failed, cancelled and still-uploading jobs do not count,
+   * so they never hold the queue.
+   */
+  countAheadForSubmission(job: Pick<AudioJob, 'id'>): Promise<number>;
   /** Oldest first by last change. */
   listStale(state: AudioJobState, changedBefore: Date, limit: number): Promise<AudioJob[]>;
   /** TRANSCRIBING_REMOTE jobs with no provider signal since `before`. */

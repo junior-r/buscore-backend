@@ -8,6 +8,14 @@ export interface SessionJob {
   readonly state: string;
   readonly stateReason: string | null;
   readonly updatedAt: Date;
+  /** Overall 0..1 for a status bar; null when there is no bar (failed, cancelled). */
+  readonly progress: number | null;
+  /** Current step's own progress when it reports one (transcription). */
+  readonly stageProgress: number | null;
+  /** Older uploads that will be sent to transcription first (FIFO); null once it was sent. */
+  readonly queueAhead: number | null;
+  /** Provider-side status while it transcribes (QUEUED = waiting for the GPU). */
+  readonly remoteStatus: string | null;
 }
 
 export interface SessionSummary {

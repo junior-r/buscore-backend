@@ -191,12 +191,12 @@ services:
   ml-models:
     profiles: [setup]
     build: { context: ../workers/ml-worker }
-    # Embeddings + reranker (Hugging Face cache) and the Piper voice (CC0) into the models volume.
+    # Embeddings + reranker (Hugging Face cache) and the Piper voice (Apache-2.0) into the models volume.
     entrypoint: ["sh", "-c"]
     command:
       - >-
         /app/.venv/bin/python -c "from sentence_transformers import SentenceTransformer as S, CrossEncoder as C; S('BAAI/bge-m3', device='cpu'); C('BAAI/bge-reranker-v2-m3', device='cpu')"
-        && /app/.venv/bin/python -m piper.download_voices --download-dir /models/piper es_ES-davefx-medium
+        && /app/.venv/bin/python -m piper.download_voices --download-dir /models/piper es_MX-claude-high
     environment: { CUDA_VISIBLE_DEVICES: "" }
     volumes: [ml_models:/models]
     networks: [edge]

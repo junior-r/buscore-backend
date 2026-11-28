@@ -1,0 +1,143 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "type": "string",
+      "const": "diagflow.v1"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "symptom": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160,
+      "description": "The fault this flow diagnoses, e.g. \"La placa no enciende\""
+    },
+    "steps": {
+      "minItems": 3,
+      "maxItems": 25,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,31}$",
+            "description": "lower_snake_case, unique; the first step is the start"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "CHECK",
+              "ACTION",
+              "RESULT"
+            ],
+            "description": "CHECK = yes/no question; ACTION = do something; RESULT = conclusion"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "measure": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What to measure and where, when the step is a measurement"
+          },
+          "expected": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Expected value, e.g. \"5 V\", \"0.4–0.7 V en modo diodo\""
+          },
+          "yes": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,31}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "CHECK only: next step when the answer is yes"
+          },
+          "no": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,31}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "CHECK only: next step when the answer is no"
+          },
+          "next": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,31}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ACTION only: the step after it"
+          },
+          "segment": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991,
+                "description": "Transcript line number (in brackets) this is based on"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "text",
+          "measure",
+          "expected",
+          "yes",
+          "no",
+          "next",
+          "segment"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "schema",
+    "title",
+    "symptom",
+    "steps"
+  ],
+  "additionalProperties": false,
+  "title": "diagflow.v1"
+}

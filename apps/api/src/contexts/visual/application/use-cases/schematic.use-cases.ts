@@ -4,14 +4,39 @@ import { ID_GENERATOR, type IdGenerator } from '../../../../shared-kernel/applic
 import { DomainError } from '../../../../shared-kernel/domain/domain-error';
 import { AiUnavailable, redactText, STRUCTURED_GENERATOR, type StructuredGenerator } from '../../../ai-gateway/application';
 import { accessScope, asSubject, AUDIT_LOG, buildAbility, type AuditLog, type Principal } from '../../../identity/application';
-import { validBsgSchema, type SchematicKind } from '../../domain/bsg';
-import { toDot, toMermaid, toWaveDrom } from '../../domain/renderers';
-import { SCHEMATIC_JOBS, SCHEMATIC_STORE, SESSION_CONTENT, type Schematic, type SchematicJobs, type SchematicStore, type SessionContentSource } from '../ports/visual.ports';
+import { isGraphKind, type VisualKind } from '../../domain/study-visuals';
+import {
+  SCHEMATIC_JOBS,
+  SCHEMATIC_STORE,
+  SESSION_CONTENT,
+  SUGGESTION_STORE,
+  type Schematic,
+  type SchematicJobs,
+  type SchematicStore,
+  type SessionContent,
+  type SessionContentSource,
+  type SuggestionStore,
+} from '../ports/visual.ports';
+import { visualSpec } from '../visual-specs';
 
-/** Prompt `prompts/schematic-extraction/v1.md`. */
-export const SCHEMATIC_PROMPT = { id: 'schematic-extraction', version: 'v1' } as const;
+/** Prompt `prompts/schematic-extraction/v2.md` (circuit graphs; study kinds: see visual-specs.ts). */
+export const SCHEMATIC_PROMPT = { id: 'schematic-extraction', version: 'v2' } as const;
 /** Claude Code has a large context; free models get the same cap (a 2 h lecture ≈ 120k chars). */
-const MAX_TRANSCRIPT_CHARS = 60_000;
+export const MAX_TRANSCRIPT_CHARS = 60_000;
+
+/** Transcript lines `[idx] text`, capped; the model cites line numbers. */
+export function numberedTranscript(session: SessionContent): string {
+  let transcript = '';
+  for (const s of session.segments) {
+    const line = `[${s.idx}] ${s.text.trim()}\n`;
+    if (transcript.length + line.length > MAX_TRANSCRIPT_CHARS) break;
+    transcript += line;
+  }
+  return redactText(transcript);
+}
+
+/** "Category > Topic — Title" for prompts. */
+export const sessionContext = (session: SessionContent) => `${[...session.categoryNames, session.topicName].join(' > ')} — ${session.title}`;
 
 export class SchematicNotFound extends DomainError {
   readonly code = 'SCHEMATIC_NOT_FOUND';
@@ -52,7 +77,7 @@ export class RequestSchematic {
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
-  async execute(actor: Principal, sessionId: string, kind: SchematicKind): Promise<Schematic> {
+  async execute(actor: Principal, sessionId: string, kind: VisualKind, focus: string | null = null): Promise<Schematic> {
     if (accessScope(actor, 'content:write', this.clock.now()).kind !== 'ALL') throw new SchematicNotAllowed();
     const session = await this.sessions.forSession(sessionId);
     if (!session) throw new SchematicNotFound();
@@ -60,9 +85,9 @@ export class RequestSchematic {
     const active = await this.store.findActive(sessionId, kind);
     if (active) return active;
     const id = this.ids.next();
-    await this.store.create({ id, sessionId, kind, requestedBy: actor.userId });
+    await this.store.create({ id, sessionId, kind, focus, requestedBy: actor.userId });
     await this.jobs.enqueue(id, 0, 'start');
-    await this.audit.record({ actorId: actor.userId, action: 'schematic.request', targetType: 'Schematic', targetId: id, metadata: { sessionId, kind } });
+    await this.audit.record({ actorId: actor.userId, action: 'schematic.request', targetType: 'Schematic', targetId: id, metadata: { sessionId, kind, focus } });
     return (await this.store.get(id))!;
   }
 }
@@ -93,31 +118,30 @@ export class GenerateSchematic {
     // Owner-requested work on the owner's own lectures may use the subscription CLI (D-20);
     // anything else is a classmate-level request and goes to OpenRouter :free only.
     const origin = session.ownedBySystemOwner && (await this.sessions.isSystemOwner(schematic.requestedBy)) ? 'OWNER' : 'MEMBER';
-    let transcript = '';
-    for (const s of session.segments) {
-      const line = `[${s.idx}] ${s.text.trim()}\n`;
-      if (transcript.length + line.length > MAX_TRANSCRIPT_CHARS) break;
-      transcript += line;
-    }
+    const spec = visualSpec(schematic.kind, session);
     try {
       const result = await this.generator.generate(
         {
-          promptId: SCHEMATIC_PROMPT.id,
-          promptVersion: SCHEMATIC_PROMPT.version,
+          promptId: spec.prompt.id,
+          promptVersion: spec.prompt.version,
           input: {
             kind: schematic.kind,
-            context: `${[...session.categoryNames, session.topicName].join(' > ')} — ${session.title}`,
+            context: sessionContext(session),
+            focus: schematic.focus ?? '(toda la clase)',
             concepts: session.conceptNames.length > 0 ? session.conceptNames.join(', ') : '(ninguno todavía)',
-            transcript: redactText(transcript),
+            transcript: numberedTranscript(session),
           },
-          schema: validBsgSchema,
-          schemaName: 'bsg_v1',
+          schema: spec.schema,
+          schemaName: spec.schemaName,
         },
         { task: 'SCHEMATIC', origin, originUserId: schematic.requestedBy, externalAiAllowed: session.externalAiAllowed, deadline: new Date(this.clock.now().getTime() + 10 * 60_000) },
       );
-      const graph = { ...result.value, kind: schematic.kind };
-      await this.store.markReady(schematicId, { title: graph.title, graph, mermaid: toMermaid(graph), dot: toDot(graph), wavedrom: toWaveDrom(graph), aiRunId: result.aiRunId });
-      this.log.log(`schematic ${schematicId} ready (${graph.nodes.length} nodes, ${result.provider})`);
+      // Circuit graphs: the requested kind wins over whatever kind the model wrote.
+      const value = isGraphKind(schematic.kind) ? { ...(result.value as object), kind: schematic.kind } : result.value;
+      const out = spec.build(value, session);
+      if ('unusable' in out) return this.store.markFailed(schematicId, out.unusable);
+      await this.store.markReady(schematicId, { ...out, aiRunId: result.aiRunId });
+      this.log.log(`visual ${schematicId} (${schematic.kind}) ready via ${result.provider}`);
     } catch (error) {
       if (!(error instanceof AiUnavailable)) throw error;
       if (error.retryAt) {
@@ -159,19 +183,24 @@ export class SchematicQueries {
   }
 }
 
-/** Safety net: re-enqueues schematics whose wait is over or whose job was lost. */
+/** Safety net: re-enqueues schematics and suggestion runs whose wait is over or whose job was lost. */
 @Injectable()
 export class ReconcileSchematics {
   constructor(
     @Inject(SCHEMATIC_STORE) private readonly store: SchematicStore,
+    @Inject(SUGGESTION_STORE) private readonly suggestions: SuggestionStore,
     @Inject(SCHEMATIC_JOBS) private readonly jobs: SchematicJobs,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
   async run(): Promise<number> {
     const now = this.clock.now();
-    const due = await this.store.listDue(now, new Date(now.getTime() - 30 * 60_000), 20);
-    for (const s of due) await this.jobs.enqueue(s.id, 0, `r${Math.floor(now.getTime() / 60_000)}`);
-    return due.length;
+    const staleBefore = new Date(now.getTime() - 30 * 60_000);
+    const run = `r${Math.floor(now.getTime() / 60_000)}`;
+    const due = await this.store.listDue(now, staleBefore, 20);
+    for (const s of due) await this.jobs.enqueue(s.id, 0, run);
+    const suggestions = await this.suggestions.listDue(now, staleBefore, 20);
+    for (const s of suggestions) await this.jobs.enqueueSuggestions(s.id, 0, run);
+    return due.length + suggestions.length;
   }
 }

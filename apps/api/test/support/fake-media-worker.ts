@@ -14,6 +14,8 @@ export class FakeMediaWorker {
   calls = 0;
   down = false;
   readonly invalid = new Set<string>();
+  /** uploadId → extra milliseconds before answering /v1/prepare (a long file). */
+  readonly slow = new Map<string, number>();
   /** Every POST /v1/concat body, in call order. */
   readonly concats: { sessionId: string; version: number; inputs: string[] }[] = [];
   private server?: Server;
@@ -44,21 +46,27 @@ export class FakeMediaWorker {
         }
         const { uploadId, jobId } = JSON.parse(Buffer.concat(parts).toString()) as { uploadId: string; jobId: string };
         if (this.invalid.has(uploadId)) return json(422, { title: 'no audio stream', code: 'INVALID_MEDIA' });
-        mkdirSync(join(this.mediaDir, jobId), { recursive: true });
-        writeFileSync(join(this.mediaDir, jobId, 'transcription.ogg'), randomBytes(this.transcriptionBytes));
-        json(200, {
-          durationSec: 3,
-          format: 'wav',
-          sizeBytes: 123_456,
-          sha256: 'a'.repeat(64),
-          transcription: { path: `${jobId}/transcription.ogg`, sizeBytes: this.transcriptionBytes },
-          playback: { path: `${jobId}/playback.ogg`, sizeBytes: 1000 },
-          peaks: { path: `${jobId}/peaks.json`, sizeBytes: 100 },
-        });
+        const delay = this.slow.get(uploadId) ?? 0;
+        if (delay > 0) return void setTimeout(() => this.prepared(jobId, json), delay);
+        this.prepared(jobId, json);
       });
     });
     await new Promise<void>((resolve) => this.server!.listen(0, '127.0.0.1', resolve));
     this.baseUrl = `http://127.0.0.1:${(this.server.address() as AddressInfo).port}`;
+  }
+
+  private prepared(jobId: string, json: (status: number, body: unknown) => void): void {
+    mkdirSync(join(this.mediaDir, jobId), { recursive: true });
+    writeFileSync(join(this.mediaDir, jobId, 'transcription.ogg'), randomBytes(this.transcriptionBytes));
+    json(200, {
+      durationSec: 3,
+      format: 'wav',
+      sizeBytes: 123_456,
+      sha256: 'a'.repeat(64),
+      transcription: { path: `${jobId}/transcription.ogg`, sizeBytes: this.transcriptionBytes },
+      playback: { path: `${jobId}/playback.ogg`, sizeBytes: 1000 },
+      peaks: { path: `${jobId}/peaks.json`, sizeBytes: 100 },
+    });
   }
 
   async stop(): Promise<void> {

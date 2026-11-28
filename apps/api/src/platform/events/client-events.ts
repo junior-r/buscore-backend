@@ -14,6 +14,8 @@ export const audioJobUpdatedSchema = z
     attempt: z.number().int(),
     reason: z.string().nullable(),
     transcriptReady: z.boolean().describe('True once the session has a transcript'),
+    progress: z.number().min(0).max(1).nullable().optional().describe('Overall progress 0..1 (null: no bar, e.g. failed). Same state as previousState = progress-only update'),
+    stageProgress: z.number().min(0).max(1).nullable().optional().describe('Progress of the current step, when it reports one (transcription)'),
   })
   .meta({ id: 'AudioJobUpdatedEvent' });
 export type AudioJobUpdated = z.infer<typeof audioJobUpdatedSchema>;

@@ -129,6 +129,8 @@ describe('Catalog + ingestion + Avra adapter (integration)', () => {
       BREAKER_COOLDOWN_MS: '300',
       BREAKER_MAX_COOLDOWN_MS: '600',
       REMOTE_POLL_AFTER_MS: '2000',
+      REMOTE_PROGRESS_POLL_MS: '200',
+      QUEUE_RECHECK_MS: '200',
       AUTH_RATE_LIMIT_PER_MIN: '1000',
     });
     app = await createApp(config, { logger: false });
@@ -231,6 +233,24 @@ describe('Catalog + ingestion + Avra adapter (integration)', () => {
     beforeEach(async () => {
       avra.reset();
       await eventually(async () => (await breaker()) === 'CLOSED', 'breaker CLOSED');
+    });
+
+    it('FIFO: a later upload that is prepared first still waits for the older one; progress is exposed', async () => {
+      const first = await upload((id) => media.slow.set(id, 1500)); // a long file: slow to prepare
+      const second = await upload();
+      // The second one is ready long before the first, but must not jump the queue.
+      await eventually(async () => (await job(second)).state === 'READY_FOR_TRANSCRIPTION', 'second ready');
+      const waiting = (await http.get(`/api/v1/sessions/${(await job(second)).sessionId}`).set(auth(ownerToken)).expect(200)).body.latestJob;
+      expect(waiting).toMatchObject({ state: 'READY_FOR_TRANSCRIPTION', queueAhead: 1, progress: 0.1, stageProgress: null });
+      expect(avra.creationsFor(second)).toHaveLength(0);
+
+      await waitFor(first, 'TRANSCRIPT_RECEIVED');
+      await waitFor(second, 'TRANSCRIPT_RECEIVED');
+      const order = [...avra.jobs.values()].map((j) => j.title).filter((t) => t.includes(first) || t.includes(second));
+      expect(order.map((t) => (t.includes(first) ? 'first' : 'second'))).toEqual(['first', 'second']);
+      const done = (await http.get(`/api/v1/sessions/${(await job(second)).sessionId}`).set(auth(ownerToken)).expect(200)).body.latestJob;
+      expect(done.queueAhead).toBeNull();
+      expect(done.progress).toBeGreaterThanOrEqual(0.8);
     });
 
     it('happy path: upload → prepare → tus to Avra in chunks → webhook → transcript stored', async () => {

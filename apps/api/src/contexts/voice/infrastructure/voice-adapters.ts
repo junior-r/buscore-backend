@@ -4,9 +4,9 @@ import type { SpeechSynthesizer, TtsCache } from '../application/voice.use-cases
 
 const ID = /^[0-9a-f]{64}$/;
 
-/** ml-worker `POST /v1/tts` (Piper on CPU, CC0 Spanish voice); any failure = no server audio. */
+/** ml-worker `POST /v1/tts` (Piper on CPU, Apache-2.0 Mexican Spanish voice); any failure = no server audio. */
 export class MlWorkerSpeechSynthesizer implements SpeechSynthesizer {
-  readonly voice = 'es_ES-davefx-medium';
+  readonly voice = 'es_MX-claude-high'; // part of the cache key: keep in sync with the ml-worker TTS_VOICE
 
   constructor(
     private readonly baseUrl: string,

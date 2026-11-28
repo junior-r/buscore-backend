@@ -44,5 +44,11 @@ export const canTransition = (from: AudioJobState, to: AudioJobState): boolean =
 /** States where nothing more happens automatically. */
 export const TERMINAL_STATES: readonly AudioJobState[] = ['COMPLETED', 'FAILED_PERMANENT', 'CANCELLED'];
 
+/**
+ * Upload finished but not yet handed to the provider. Jobs are sent in upload order (created_at):
+ * a job waits while an older one is in one of these states (PROJECT_PROPOSAL §6.1, FIFO).
+ */
+export const AWAITING_SUBMISSION: readonly AudioJobState[] = ['UPLOADED', 'PREPARING', 'READY_FOR_TRANSCRIPTION', 'WAITING_TRANSCRIPTION_API', 'SUBMITTING'];
+
 /** States in which the submit step may run (it resumes uploads from the server offset). */
 export const SUBMITTABLE_STATES: readonly AudioJobState[] = ['READY_FOR_TRANSCRIPTION', 'SUBMITTING', 'WAITING_TRANSCRIPTION_API'];

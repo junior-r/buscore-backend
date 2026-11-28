@@ -18,10 +18,10 @@ const graph: Bsg = {
   sources: [],
 };
 
-function setup(opts: { generate: StructuredGenerator['generate']; requesterIsOwner?: boolean; ownerContent?: boolean }) {
+function setup(opts: { generate: StructuredGenerator['generate']; requesterIsOwner?: boolean; ownerContent?: boolean; kind?: Schematic['kind']; segments?: SessionContent['segments'] }) {
   const calls: { ready?: unknown; waiting?: [Date, string]; failed?: string; enqueued: [number, string][]; ctx?: GenerationContext } = { enqueued: [] };
-  const schematic: Schematic = { id: 's1', sessionId: 'ses', kind: 'POWER_TREE', status: 'PENDING', statusReason: null, title: null, graph: null, mermaid: null, dot: null, wavedrom: null, retryAt: null, requestedBy: 'u1', createdAt: NOW, updatedAt: NOW };
-  const content: SessionContent = { sessionId: 'ses', title: 'Clase', topicName: 'VRM', categoryNames: ['Placas'], categoryAncestorIds: ['c1'], ownedBySystemOwner: opts.ownerContent ?? true, externalAiAllowed: true, segments: [{ idx: 0, startMs: 0, text: 'escribe a ana@example.com sobre el VRM' }], conceptNames: ['VRM phase'] };
+  const schematic: Schematic = { id: 's1', sessionId: 'ses', kind: opts.kind ?? 'POWER_TREE', status: 'PENDING', statusReason: null, title: null, focus: null, graph: null, content: null, mermaid: null, dot: null, wavedrom: null, retryAt: null, requestedBy: 'u1', createdAt: NOW, updatedAt: NOW };
+  const content: SessionContent = { sessionId: 'ses', title: 'Clase', topicName: 'VRM', categoryNames: ['Placas'], categoryAncestorIds: ['c1'], ownedBySystemOwner: opts.ownerContent ?? true, externalAiAllowed: true, segments: opts.segments ?? [{ idx: 0, startMs: 0, text: 'escribe a ana@example.com sobre el VRM' }], conceptNames: ['VRM phase'] };
   const store = {
     get: async () => schematic,
     markReady: async (_id: string, out: unknown) => void (calls.ready = out),
@@ -36,7 +36,7 @@ function setup(opts: { generate: StructuredGenerator['generate']; requesterIsOwn
       return opts.generate(req, ctx);
     },
   };
-  const use = new GenerateSchematic(store, sessions, { enqueue: async (_id, delay, run) => void calls.enqueued.push([delay, run]) }, generator, { now: () => NOW });
+  const use = new GenerateSchematic(store, sessions, { enqueue: async (_id, delay, run) => void calls.enqueued.push([delay, run]), enqueueSuggestions: async () => undefined }, generator, { now: () => NOW });
   return { use, calls };
 }
 
@@ -70,5 +70,56 @@ describe('GenerateSchematic', () => {
       await use.execute('s1');
       expect(calls.ctx?.origin).toBe('MEMBER');
     }
+  });
+
+  const SEGMENTS = [
+    { idx: 0, startMs: 0, text: 'hoy vemos el VRM, escribe a ana@example.com' },
+    { idx: 1, startMs: 4000, text: 'el MOSFET de lado alto se calienta cuando está en corto' },
+    { idx: 2, startMs: 9000, text: 'la bobina guarda energía entre conmutaciones' },
+  ];
+  const component = (name: string, quote: string, segment: number) => ({
+    name,
+    symbol: 'MOSFET_N',
+    partNumber: null,
+    role: 'r',
+    whyCritical: 'w',
+    typicalValues: null,
+    failureSymptoms: null,
+    howToTest: null,
+    evidence: { segmentFrom: segment, segmentTo: segment, quote },
+  });
+
+  it('key components keep only grounded evidence, with the class time of the quote', async () => {
+    const value = { schema: 'components.v1', title: 'Componentes', components: [component('MOSFET alto', 'el MOSFET de lado alto se calienta', 1), component('Diodo', 'el diodo zener protege la entrada', 2)] };
+    const { use, calls } = setup({ kind: 'KEY_COMPONENTS', segments: SEGMENTS, generate: async () => ({ value: value as never, provider: 'claude-cli', modelId: 'sonnet', aiRunId: 'run', attempts: [] }) });
+    await use.execute('s1');
+    const ready = calls.ready as { content: { components: { name: string; startMs: number }[] }; graph: unknown; mermaid: unknown };
+    expect(ready.graph).toBeNull();
+    expect(ready.content.components.map((c) => [c.name, c.startMs])).toEqual([['MOSFET alto', 4000]]);
+  });
+
+  it('fails when no component is grounded', async () => {
+    const value = { schema: 'components.v1', title: 'Componentes', components: [component('Diodo', 'el diodo zener protege la entrada', 2)] };
+    const { use, calls } = setup({ kind: 'KEY_COMPONENTS', segments: SEGMENTS, generate: async () => ({ value: value as never, provider: 'claude-cli', modelId: 'sonnet', aiRunId: 'run', attempts: [] }) });
+    await use.execute('s1');
+    expect(calls.failed).toMatch(/respaldado por la transcripción/);
+  });
+
+  it('class timeline gets the class times of its lines; mind maps get Mermaid', async () => {
+    const timeline = { schema: 'timeline.v1', title: 'Clase', sections: [{ title: 'Intro', summary: 's', segmentFrom: 0, segmentTo: 0, keyTerms: [] }, { title: 'MOSFET', summary: 's', segmentFrom: 1, segmentTo: 2, keyTerms: [] }] };
+    const t = setup({ kind: 'CLASS_TIMELINE', segments: SEGMENTS, generate: async () => ({ value: timeline as never, provider: 'claude-cli', modelId: 'sonnet', aiRunId: 'run', attempts: [] }) });
+    await t.use.execute('s1');
+    expect((t.calls.ready as { content: { sections: { startMs: number; endMs: number }[] } }).content.sections.map((x) => [x.startMs, x.endMs])).toEqual([
+      [0, 4000],
+      [4000, 9000],
+    ]);
+
+    const map = { schema: 'mindmap.v1', title: 'VRM', root: 'VRM', branches: [{ label: 'Fases', children: [] }, { label: 'Bobina', children: [] }] };
+    const m = setup({ kind: 'MIND_MAP', segments: SEGMENTS, generate: async (req) => {
+      expect(req.promptId).toBe('mind-map');
+      return { value: map as never, provider: 'claude-cli', modelId: 'sonnet', aiRunId: 'run', attempts: [] };
+    } });
+    await m.use.execute('s1');
+    expect((m.calls.ready as { mermaid: string }).mermaid).toMatch(/^mindmap\n {2}root\(\(VRM\)\)/);
   });
 });

@@ -32,6 +32,16 @@ export const QUEUE = {
 /** BullMQ forbids ':' in custom ids; keep ids readable and deterministic. */
 const safe = (value: string) => value.replace(/[^A-Za-z0-9_-]/g, '_');
 
+/**
+ * Slot of the time window in which a delayed step will run. A step that reschedules itself from
+ * inside its own run always lands in a later slot (never its own, still-active id), and two
+ * chains for the same job converge on one id.
+ */
+const runSlot = (delayMs: number) => {
+  const window = Math.max(delayMs, 1);
+  return Math.floor((Date.now() + delayMs) / window);
+};
+
 @Injectable()
 export class BullmqPipeline implements Pipeline {
   constructor(private readonly queues: QueuesService) {}
@@ -44,10 +54,13 @@ export class BullmqPipeline implements Pipeline {
     return this.queues.enqueue(QUEUE.submit, `submit.${audioJobId}.${attempt}`, { audioJobId, attempt }, { attempts: 3 });
   }
 
+  submitLater(audioJobId: string, attempt: number, delayMs: number): Promise<void> {
+    return this.queues.enqueue(QUEUE.submit, `submit.${audioJobId}.${attempt}.later.${runSlot(delayMs)}`, { audioJobId, attempt }, { delayMs, attempts: 3 });
+  }
+
   checkRemote(audioJobId: string, attempt: number, delayMs: number): Promise<void> {
     // One pending check per job+attempt; a check that reschedules runs under a new slot id.
-    const slot = Math.floor(Date.now() / Math.max(delayMs, 1000));
-    return this.queues.enqueue(QUEUE.checkRemote, `check.${audioJobId}.${attempt}.${slot}`, { audioJobId, attempt }, { delayMs, attempts: 3 });
+    return this.queues.enqueue(QUEUE.checkRemote, `check.${audioJobId}.${attempt}.${runSlot(delayMs)}`, { audioJobId, attempt }, { delayMs, attempts: 3 });
   }
 
   processInbox(source: string, messageId: string): Promise<void> {
@@ -114,7 +127,8 @@ export class IngestionWorkers implements OnApplicationBootstrap {
     if (!this.queues.workersEnabled) return;
 
     this.queues.process<{ audioJobId: string }>(QUEUE.prepare, ({ audioJobId }) => this.prepare.execute(audioJobId), { concurrency: 2 });
-    this.queues.process<{ audioJobId: string; attempt: number }>(QUEUE.submit, (d) => this.submit.execute(d.audioJobId, d.attempt), { concurrency: 2 });
+    // One upload to the provider at a time, so its queue receives jobs in upload order (FIFO).
+    this.queues.process<{ audioJobId: string; attempt: number }>(QUEUE.submit, (d) => this.submit.execute(d.audioJobId, d.attempt), { concurrency: 1 });
     this.queues.process<{ audioJobId: string; attempt: number }>(QUEUE.checkRemote, (d) => this.track.poll(d.audioJobId, d.attempt), { concurrency: 4 });
     this.queues.process<{ source: string; messageId: string }>(QUEUE.inbox, (d) => this.inbox.execute(d.source, d.messageId), { concurrency: 4 });
     // CPU-bound embeddings on the ml-worker and 2 CLI slots on the bridge: keep both low.

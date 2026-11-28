@@ -1,0 +1,159 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "type": "string",
+      "const": "components.v1"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "components": {
+      "minItems": 1,
+      "maxItems": 8,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "description": "As said in class, e.g. \"MOSFET de lado alto\""
+          },
+          "symbol": {
+            "type": "string",
+            "enum": [
+              "MOSFET_N",
+              "MOSFET_P",
+              "BJT_NPN",
+              "BJT_PNP",
+              "DIODE",
+              "ZENER",
+              "SCHOTTKY",
+              "LED",
+              "RESISTOR",
+              "CAPACITOR",
+              "CAPACITOR_POLARIZED",
+              "INDUCTOR",
+              "TRANSFORMER",
+              "FUSE",
+              "CRYSTAL",
+              "IC",
+              "CONNECTOR",
+              "OTHER"
+            ]
+          },
+          "partNumber": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "role": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "What it does in this circuit"
+          },
+          "whyCritical": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Why it matters for diagnosis or repair"
+          },
+          "typicalValues": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "failureSymptoms": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "howToTest": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "evidence": {
+            "type": "object",
+            "properties": {
+              "segmentFrom": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991,
+                "description": "Transcript line number (in brackets) this is based on"
+              },
+              "segmentTo": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991,
+                "description": "Transcript line number (in brackets) this is based on"
+              },
+              "quote": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              }
+            },
+            "required": [
+              "segmentFrom",
+              "segmentTo",
+              "quote"
+            ],
+            "additionalProperties": false,
+            "description": "Exact words from the transcript"
+          }
+        },
+        "required": [
+          "name",
+          "symbol",
+          "partNumber",
+          "role",
+          "whyCritical",
+          "typicalValues",
+          "failureSymptoms",
+          "howToTest",
+          "evidence"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Only the most important or critical components of this class, most critical first"
+    }
+  },
+  "required": [
+    "schema",
+    "title",
+    "components"
+  ],
+  "additionalProperties": false,
+  "title": "components.v1"
+}

@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "type": "string",
+      "const": "visual-suggestions.v1"
+    },
+    "suggestions": {
+      "minItems": 2,
+      "maxItems": 5,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "BLOCK",
+              "POWER_TREE",
+              "POWER_SEQUENCE",
+              "SIGNAL_FLOW",
+              "STAGE_TOPOLOGY",
+              "MIND_MAP",
+              "DIAGNOSTIC_FLOW",
+              "CLASS_TIMELINE",
+              "KEY_COMPONENTS"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "What the visual would show, e.g. \"Árbol de alimentación del VRM\""
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 240,
+            "description": "Why this visual helps to study this class"
+          },
+          "focus": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 160
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Part of the class to focus on, passed to the generator"
+          }
+        },
+        "required": [
+          "kind",
+          "title",
+          "reason",
+          "focus"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "schema",
+    "suggestions"
+  ],
+  "additionalProperties": false,
+  "title": "visual-suggestions.v1"
+}

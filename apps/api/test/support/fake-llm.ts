@@ -105,10 +105,40 @@ const cannedPhoto = (): unknown => ({
   confidence: 0.7,
 });
 
+/** Two visual suggestions for the class. */
+const cannedSuggestions = (): unknown => ({
+  schema: 'visual-suggestions.v1',
+  suggestions: [
+    { kind: 'POWER_TREE', title: 'De dónde sale el VCORE', reason: 'La clase sigue la energía del 12 V a la fase.', focus: null },
+    { kind: 'KEY_COMPONENTS', title: 'Piezas críticas de la fase', reason: 'Son las que más fallan.', focus: 'la fase del VRM' },
+  ],
+});
+
+/** Key components: one quoted from a line about the phase (grounded), one invented (dropped). */
+function cannedComponents(prompt: string): unknown {
+  const line = [...prompt.matchAll(/^\[(\d+)\] (.*)$/gm)].find((m) => /fase|mosfet/i.test(m[2]!));
+  const item = (name: string, quote: string, idx: number) => ({
+    name,
+    symbol: 'MOSFET_N',
+    partNumber: null,
+    role: 'Conmuta la fase',
+    whyCritical: 'Se pone en corto',
+    typicalValues: null,
+    failureSymptoms: null,
+    howToTest: null,
+    evidence: { segmentFrom: idx, segmentTo: idx, quote },
+  });
+  const components = [item('Diodo inventado', 'el diodo azul controla la placa entera', 0)];
+  if (line) components.unshift(item('MOSFET de la fase', line[2]!.split(' ').slice(0, 8).join(' '), Number(line[1])));
+  return { schema: 'components.v1', title: 'Componentes clave', components };
+}
+
 /** Answer for whichever prompt arrived (concepts, diagram, cards, Q&A or a photo). */
 const answerFor = (prompt: string): unknown => {
   if (prompt.includes('Analiza la foto adjunta')) return cannedPhoto();
   if (prompt.includes('Tipo de diagrama:')) return cannedSchematic(prompt);
+  if (prompt.includes('Tarea: sugerir visuales')) return cannedSuggestions();
+  if (prompt.includes('Tarea: componentes clave')) return cannedComponents(prompt);
   if (prompt.includes('Extractos de clase:')) return cannedAnswer(prompt);
   if (prompt.includes('Conceptos verificados:\n')) return cannedCards(prompt);
   return cannedExtraction(prompt);
