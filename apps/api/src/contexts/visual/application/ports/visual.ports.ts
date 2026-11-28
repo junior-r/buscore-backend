@@ -1,5 +1,5 @@
 import type { RequestOrigin } from '../../../ai-gateway/application';
-import type { Bsg } from '../../domain/bsg';
+import type { PlacedBsg } from '../../domain/bsg';
 import type { WaveDrom } from '../../domain/renderers';
 import type { StudyContent, VisualKind, VisualSuggestions } from '../../domain/study-visuals';
 
@@ -24,7 +24,7 @@ export interface Schematic {
   /** What to focus on (from an AI suggestion). */
   readonly focus: string | null;
   /** Circuit kinds only. */
-  readonly graph: Bsg | null;
+  readonly graph: PlacedBsg | null;
   /** Study kinds only (mind map, diagnostic flow, timeline, key components, simulation). */
   readonly content: StudyContent | null;
   readonly mermaid: string | null;
@@ -55,7 +55,7 @@ export interface SchematicStore {
 /** What a generation stores: a circuit graph (with its renderings) or study content. */
 export interface VisualOutput {
   readonly title: string;
-  readonly graph: Bsg | null;
+  readonly graph: PlacedBsg | null;
   readonly content: StudyContent | null;
   readonly mermaid: string | null;
   readonly dot: string | null;

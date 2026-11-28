@@ -14,7 +14,7 @@ import type {
   VisualOutput,
   VisualStatusCode,
 } from '../application/ports/visual.ports';
-import type { Bsg } from '../domain/bsg';
+import { storedBsg } from '../domain/bsg';
 import type { WaveDrom } from '../domain/renderers';
 import type { StudyContent, VisualKind } from '../domain/study-visuals';
 
@@ -29,7 +29,7 @@ const toSchematic = (r: Row): Schematic => ({
   statusCode: r.statusCode as VisualStatusCode | null,
   title: r.title,
   focus: r.focus,
-  graph: r.graph as unknown as Bsg | null,
+  graph: storedBsg(r.graph),
   content: r.content as unknown as StudyContent | null,
   mermaid: r.mermaid,
   dot: r.dot,

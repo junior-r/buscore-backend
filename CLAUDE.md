@@ -213,7 +213,10 @@ class times) and `KEY_COMPONENTS` (components.v1, ≤ 8 most critical, `symbol` 
 clients; only components whose `evidence` passes `groundEvidence` are kept, else FAILED). Domain:
 `visual/domain/study-visuals.ts`; per-kind prompt/schema/post-processing in
 `application/visual-specs.ts`; prompts `mind-map`, `diagnostic-flow`, `class-timeline`,
-`key-components` (v1) and `schematic-extraction@v2` (adds `{{focus}}` and a clarity rule).
+`key-components` (v1) and `schematic-extraction@v3` (v2 added `{{focus}}` and a clarity rule; v3
+asks each node for `evidence`). BSG nodes carry optional `evidence` (segment range + verbatim
+quote); `placeBsg` keeps it only when `groundEvidence` passes and adds the node's `startMs`
+(else `evidence: null, startMs: null`); `storedBsg` reads older graphs as nodes without evidence.
 `schematics.content` holds study content (served as one typed field per kind: `mindMap`,
 `diagnosticFlow`, `timeline`, `components`; no polymorphic union, so generated clients decode it),
 `schematics.focus` the part of the class (from a suggestion). AI suggestions: `POST /api/v1/sessions/:id/visual-suggestions` (reviewers; prompt

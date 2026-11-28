@@ -79,6 +79,40 @@
               }
             ],
             "description": "Name of a concept from the list, when the node is one"
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "segmentFrom": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "segmentTo": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "quote": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 300
+                  }
+                },
+                "required": [
+                  "segmentFrom",
+                  "segmentTo",
+                  "quote"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Exact words from the transcript about this node and their line numbers, or null"
           }
         },
         "required": [
@@ -87,7 +121,8 @@
           "type",
           "level",
           "voltage",
-          "conceptName"
+          "conceptName",
+          "evidence"
         ],
         "additionalProperties": false
       }
