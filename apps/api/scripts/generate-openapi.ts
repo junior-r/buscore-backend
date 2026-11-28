@@ -9,6 +9,7 @@ import { toContractJsonSchema } from '../src/contexts/ai-gateway/application';
 import { conceptExtractionSchema } from '../src/contexts/knowledge/application';
 import { CLIENT_EVENT_SCHEMAS } from '../src/platform/events/client-events';
 import { bsgSchema } from '../src/contexts/visual/domain/bsg';
+import { simulationSchema } from '../src/contexts/visual/domain/simulation';
 import { componentsSchema, diagnosticFlowSchema, mindMapSchema, suggestionsSchema, timelineSchema } from '../src/contexts/visual/domain/study-visuals';
 
 /** Writes contracts/openapi.json (repo root). Run with `pnpm contracts:generate`. */
@@ -47,6 +48,7 @@ async function main(): Promise<void> {
     'diagflow.v1': diagnosticFlowSchema,
     'timeline.v1': timelineSchema,
     'components.v1': componentsSchema,
+    'sim.v1': simulationSchema,
     'visual-suggestions.v1': suggestionsSchema,
   };
   for (const [name, schema] of Object.entries(visuals)) {

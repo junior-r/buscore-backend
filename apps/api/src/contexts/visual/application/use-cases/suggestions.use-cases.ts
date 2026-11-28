@@ -18,8 +18,8 @@ import {
 } from '../ports/visual.ports';
 import { NoTranscriptYet, numberedTranscript, SchematicNotAllowed, SchematicNotFound, sessionContext } from './schematic.use-cases';
 
-/** Prompt `prompts/visual-suggestions/v1.md`. */
-export const SUGGESTIONS_PROMPT = { id: 'visual-suggestions', version: 'v1' } as const;
+/** Prompt `prompts/visual-suggestions/v2.md` (v2 adds SIMULATION). */
+export const SUGGESTIONS_PROMPT = { id: 'visual-suggestions', version: 'v2' } as const;
 
 const validSuggestions = suggestionsSchema.superRefine((value, ctx) => {
   for (const message of suggestionsProblems(value)) ctx.addIssue({ code: 'custom', message });
@@ -72,7 +72,7 @@ export class GenerateSuggestions {
     const run = await this.store.get(runId);
     if (!run || (run.status !== 'PENDING' && run.status !== 'WAITING_QUOTA')) return;
     const session = await this.sessions.forSession(run.sessionId);
-    if (!session || session.segments.length === 0) return this.store.markFailed(runId, 'The session has no transcript');
+    if (!session || session.segments.length === 0) return this.store.markFailed(runId, 'TRANSCRIPT_NOT_READY', 'The session has no transcript');
     const origin = session.ownedBySystemOwner && (await this.sessions.isSystemOwner(run.requestedBy)) ? 'OWNER' : 'MEMBER';
     try {
       const result = await this.generator.generate<VisualSuggestions>(
@@ -100,7 +100,11 @@ export class GenerateSuggestions {
         return;
       }
       const policy = error.attempts.every((a) => a.outcome === 'SKIPPED');
-      await this.store.markFailed(runId, policy ? 'Ningún proveedor de IA puede procesar este contenido' : 'La IA no produjo sugerencias válidas');
+      await this.store.markFailed(
+        runId,
+        policy ? 'AI_NO_PROVIDER' : 'AI_INVALID_OUTPUT',
+        policy ? 'Ningún proveedor de IA puede procesar este contenido' : 'La IA no produjo sugerencias válidas',
+      );
     }
   }
 }

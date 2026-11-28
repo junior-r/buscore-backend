@@ -113,7 +113,7 @@ export class GenerateSchematic {
     const schematic = await this.store.get(schematicId);
     if (!schematic || (schematic.status !== 'PENDING' && schematic.status !== 'WAITING_QUOTA')) return;
     const session = await this.sessions.forSession(schematic.sessionId);
-    if (!session || session.segments.length === 0) return this.store.markFailed(schematicId, 'The session has no transcript');
+    if (!session || session.segments.length === 0) return this.store.markFailed(schematicId, 'TRANSCRIPT_NOT_READY', 'The session has no transcript');
 
     // Owner-requested work on the owner's own lectures may use the subscription CLI (D-20);
     // anything else is a classmate-level request and goes to OpenRouter :free only.
@@ -139,7 +139,7 @@ export class GenerateSchematic {
       // Circuit graphs: the requested kind wins over whatever kind the model wrote.
       const value = isGraphKind(schematic.kind) ? { ...(result.value as object), kind: schematic.kind } : result.value;
       const out = spec.build(value, session);
-      if ('unusable' in out) return this.store.markFailed(schematicId, out.unusable);
+      if ('unusable' in out) return this.store.markFailed(schematicId, out.code, out.unusable);
       await this.store.markReady(schematicId, { ...out, aiRunId: result.aiRunId });
       this.log.log(`visual ${schematicId} (${schematic.kind}) ready via ${result.provider}`);
     } catch (error) {
@@ -150,7 +150,11 @@ export class GenerateSchematic {
         return;
       }
       const policy = error.attempts.every((a) => a.outcome === 'SKIPPED');
-      await this.store.markFailed(schematicId, policy ? 'Ningún proveedor de IA puede procesar este contenido' : 'La IA no produjo un diagrama válido');
+      await this.store.markFailed(
+        schematicId,
+        policy ? 'AI_NO_PROVIDER' : 'AI_INVALID_OUTPUT',
+        policy ? 'Ningún proveedor de IA puede procesar este contenido' : 'La IA no produjo un diagrama válido',
+      );
     }
   }
 }

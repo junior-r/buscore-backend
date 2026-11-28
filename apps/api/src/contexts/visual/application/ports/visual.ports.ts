@@ -5,18 +5,27 @@ import type { StudyContent, VisualKind, VisualSuggestions } from '../../domain/s
 
 export type SchematicStatus = 'PENDING' | 'WAITING_QUOTA' | 'READY' | 'FAILED';
 
+/**
+ * Why a visual (or suggestion run) is waiting or failed, for clients to pick their own wording
+ * (`statusReason` stays as a human-readable log line).
+ */
+export const VISUAL_STATUS_CODES = ['AI_QUOTA_WAIT', 'TRANSCRIPT_NOT_READY', 'AI_NO_PROVIDER', 'AI_INVALID_OUTPUT', 'NOT_GROUNDED'] as const;
+export type VisualStatusCode = (typeof VISUAL_STATUS_CODES)[number];
+
 export interface Schematic {
   readonly id: string;
   readonly sessionId: string;
   readonly kind: VisualKind;
   readonly status: SchematicStatus;
   readonly statusReason: string | null;
+  /** Set while WAITING_QUOTA or FAILED (null for rows from before codes existed). */
+  readonly statusCode: VisualStatusCode | null;
   readonly title: string | null;
   /** What to focus on (from an AI suggestion). */
   readonly focus: string | null;
   /** Circuit kinds only. */
   readonly graph: Bsg | null;
-  /** Study kinds only (mind map, diagnostic flow, timeline, key components). */
+  /** Study kinds only (mind map, diagnostic flow, timeline, key components, simulation). */
   readonly content: StudyContent | null;
   readonly mermaid: string | null;
   readonly dot: string | null;
@@ -36,8 +45,9 @@ export interface SchematicStore {
   get(id: string): Promise<Schematic | null>;
   listBySession(sessionId: string): Promise<Schematic[]>;
   markReady(id: string, out: VisualOutput & { aiRunId: string }): Promise<void>;
+  /** Code AI_QUOTA_WAIT. */
   markWaiting(id: string, retryAt: Date, reason: string): Promise<void>;
-  markFailed(id: string, reason: string): Promise<void>;
+  markFailed(id: string, code: VisualStatusCode, reason: string): Promise<void>;
   /** WAITING_QUOTA whose retry time passed, and PENDING untouched since `staleBefore`. */
   listDue(now: Date, staleBefore: Date, limit: number): Promise<{ id: string; requestedBy: string }[]>;
 }
@@ -59,6 +69,7 @@ export interface SuggestionRun {
   readonly sessionId: string;
   readonly status: SchematicStatus;
   readonly statusReason: string | null;
+  readonly statusCode: VisualStatusCode | null;
   readonly items: readonly SuggestedVisual[] | null;
   readonly requestedBy: string;
   readonly retryAt: Date | null;
@@ -77,7 +88,7 @@ export interface SuggestionStore {
   get(id: string): Promise<SuggestionRun | null>;
   markReady(id: string, items: readonly SuggestedVisual[], aiRunId: string): Promise<void>;
   markWaiting(id: string, retryAt: Date, reason: string): Promise<void>;
-  markFailed(id: string, reason: string): Promise<void>;
+  markFailed(id: string, code: VisualStatusCode, reason: string): Promise<void>;
   listDue(now: Date, staleBefore: Date, limit: number): Promise<{ id: string }[]>;
 }
 

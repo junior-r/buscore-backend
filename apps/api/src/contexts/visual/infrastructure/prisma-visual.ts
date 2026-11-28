@@ -12,6 +12,7 @@ import type {
   SuggestionRun,
   SuggestionStore,
   VisualOutput,
+  VisualStatusCode,
 } from '../application/ports/visual.ports';
 import type { Bsg } from '../domain/bsg';
 import type { WaveDrom } from '../domain/renderers';
@@ -25,6 +26,7 @@ const toSchematic = (r: Row): Schematic => ({
   kind: r.kind,
   status: r.status,
   statusReason: r.statusReason,
+  statusCode: r.statusCode as VisualStatusCode | null,
   title: r.title,
   focus: r.focus,
   graph: r.graph as unknown as Bsg | null,
@@ -67,6 +69,7 @@ export class PrismaSchematicStore implements SchematicStore {
       data: {
         status: 'READY',
         statusReason: null,
+        statusCode: null,
         retryAt: null,
         title: out.title.slice(0, 200),
         graph: json(out.graph),
@@ -80,11 +83,11 @@ export class PrismaSchematicStore implements SchematicStore {
   }
 
   async markWaiting(id: string, retryAt: Date, reason: string): Promise<void> {
-    await this.prisma.db.schematic.update({ where: { id }, data: { status: 'WAITING_QUOTA', retryAt, statusReason: reason.slice(0, 300) } });
+    await this.prisma.db.schematic.update({ where: { id }, data: { status: 'WAITING_QUOTA', retryAt, statusReason: reason.slice(0, 300), statusCode: 'AI_QUOTA_WAIT' } });
   }
 
-  async markFailed(id: string, reason: string): Promise<void> {
-    await this.prisma.db.schematic.update({ where: { id }, data: { status: 'FAILED', retryAt: null, statusReason: reason.slice(0, 300) } });
+  async markFailed(id: string, code: VisualStatusCode, reason: string): Promise<void> {
+    await this.prisma.db.schematic.update({ where: { id }, data: { status: 'FAILED', retryAt: null, statusReason: reason.slice(0, 300), statusCode: code } });
   }
 
   async listDue(now: Date, staleBefore: Date, limit: number): Promise<{ id: string; requestedBy: string }[]> {
@@ -166,6 +169,7 @@ const toRun = (r: SuggestionRow): SuggestionRun => ({
   sessionId: r.sessionId,
   status: r.status,
   statusReason: r.statusReason,
+  statusCode: r.statusCode as VisualStatusCode | null,
   items: r.items as unknown as SuggestedVisual[] | null,
   requestedBy: r.requestedBy,
   retryAt: r.retryAt,
@@ -197,15 +201,15 @@ export class PrismaSuggestionStore implements SuggestionStore {
   }
 
   async markReady(id: string, items: readonly SuggestedVisual[], aiRunId: string): Promise<void> {
-    await this.prisma.db.visualSuggestion.update({ where: { id }, data: { status: 'READY', statusReason: null, retryAt: null, items: items as unknown as Prisma.InputJsonValue, aiRunId } });
+    await this.prisma.db.visualSuggestion.update({ where: { id }, data: { status: 'READY', statusReason: null, statusCode: null, retryAt: null, items: items as unknown as Prisma.InputJsonValue, aiRunId } });
   }
 
   async markWaiting(id: string, retryAt: Date, reason: string): Promise<void> {
-    await this.prisma.db.visualSuggestion.update({ where: { id }, data: { status: 'WAITING_QUOTA', retryAt, statusReason: reason.slice(0, 300) } });
+    await this.prisma.db.visualSuggestion.update({ where: { id }, data: { status: 'WAITING_QUOTA', retryAt, statusReason: reason.slice(0, 300), statusCode: 'AI_QUOTA_WAIT' } });
   }
 
-  async markFailed(id: string, reason: string): Promise<void> {
-    await this.prisma.db.visualSuggestion.update({ where: { id }, data: { status: 'FAILED', retryAt: null, statusReason: reason.slice(0, 300) } });
+  async markFailed(id: string, code: VisualStatusCode, reason: string): Promise<void> {
+    await this.prisma.db.visualSuggestion.update({ where: { id }, data: { status: 'FAILED', retryAt: null, statusReason: reason.slice(0, 300), statusCode: code } });
   }
 
   listDue(now: Date, staleBefore: Date, limit: number): Promise<{ id: string }[]> {

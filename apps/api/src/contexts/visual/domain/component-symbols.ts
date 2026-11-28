@@ -1,0 +1,21 @@
+/** Schematic symbols the clients can draw (no images from the internet). */
+export const COMPONENT_SYMBOLS = [
+  'MOSFET_N',
+  'MOSFET_P',
+  'BJT_NPN',
+  'BJT_PNP',
+  'DIODE',
+  'ZENER',
+  'SCHOTTKY',
+  'LED',
+  'RESISTOR',
+  'CAPACITOR',
+  'CAPACITOR_POLARIZED',
+  'INDUCTOR',
+  'TRANSFORMER',
+  'FUSE',
+  'CRYSTAL',
+  'IC',
+  'CONNECTOR',
+  'OTHER',
+] as const;
