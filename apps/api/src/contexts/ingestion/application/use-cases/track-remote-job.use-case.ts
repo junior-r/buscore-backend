@@ -13,6 +13,7 @@ import { WAIT_REASONS, type AudioJob } from '../../domain/audio-job';
 import { INGESTION_SETTINGS, type IngestionSettings } from '../ingestion.settings';
 import { JobTransitions } from '../job-transitions';
 import { AUDIO_JOB_REPOSITORY, type AudioJobRepository } from '../ports/audio-job.repository';
+import { JOB_PROGRESS_NOTIFIER, type JobProgressNotifier } from '../ports/job-progress.port';
 import { PIPELINE, type Pipeline } from '../ports/pipeline.port';
 import { FRESH_REMOTE, ProviderFailures } from './provider-failures';
 
@@ -39,6 +40,7 @@ export class TrackRemoteJob {
     @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWork,
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(INGESTION_SETTINGS) private readonly settings: IngestionSettings,
+    @Inject(JOB_PROGRESS_NOTIFIER) private readonly progress: JobProgressNotifier,
     private readonly transitions: JobTransitions,
     private readonly failures: ProviderFailures,
   ) {}
@@ -91,7 +93,11 @@ export class TrackRemoteJob {
       default: {
         // Still queued/working. Long QUEUED is normal (provider GPU busy): no timeout to failure.
         const updated = await this.transitions.patch(job, { remoteStatus: remote.status, remoteProgress: remote.progress, lastRemoteSignal: this.clock.now() });
-        if (updated) await this.pipeline.checkRemote(job.id, job.attempt, this.settings.remotePollAfterMs);
+        if (!updated) return;
+        if (remote.progress !== job.remoteProgress) await this.progress.progressChanged(updated);
+        // Transcribing: poll often for the progress bar. Queued behind other GPU work: less often.
+        const delay = remote.status === 'TRANSCRIBING' ? this.settings.remoteProgressPollMs : Math.min(this.settings.remotePollAfterMs, 4 * this.settings.remoteProgressPollMs);
+        await this.pipeline.checkRemote(job.id, job.attempt, delay);
       }
     }
   }

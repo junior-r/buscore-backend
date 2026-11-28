@@ -2,9 +2,10 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma/client';
 import type { AccessScope } from '../../../shared-kernel/domain/access-scope';
 import { categoryScopeSql } from '../../../shared-kernel/infrastructure/prisma/category-scope.sql';
+import { jobProgress, stageProgress } from '../../../shared-kernel/domain/job-progress';
 import { PrismaService } from '../../../shared-kernel/infrastructure/prisma/prisma.service';
 import type { SessionPage, SessionQueries } from '../application/ports/session-queries.port';
-import { mergeTimeline, type MediaKind, type SessionAsset, type SessionDetail, type SessionStatus, type SessionSummary, type TranscriptView } from '../domain/session';
+import { mergeTimeline, type MediaKind, type SessionAsset, type SessionDetail, type SessionJob, type SessionStatus, type SessionSummary, type TranscriptView } from '../domain/session';
 
 interface Row {
   id: string;
@@ -25,6 +26,9 @@ interface Row {
   job_state: string | null;
   job_reason: string | null;
   job_updated_at: Date | null;
+  job_remote_progress: number | null;
+  job_remote_status: string | null;
+  job_queue_ahead: bigint | null;
   timeline_version: number;
   media_version: number;
 }
@@ -35,17 +39,43 @@ const labelToId = (l: string) => `${l.slice(0, 8)}-${l.slice(8, 12)}-${l.slice(1
  * Read model: joins the session with its topic/category (catalog) and its latest audio job
  * (ingestion) for status badges. Read-only; writes stay in each owning context.
  */
+/** States that wait for their turn to be sent to transcription (same list as ingestion's FIFO gate). */
+const AWAITING = ['UPLOADED', 'PREPARING', 'READY_FOR_TRANSCRIPTION', 'WAITING_TRANSCRIPTION_API', 'SUBMITTING'];
+
+/** Columns of the lateral `j` (latest job); queue_ahead counts older jobs still waiting to be sent. */
+const JOB_COLUMNS = Prisma.sql`j.id AS job_id, j.state::text AS job_state, j.state_reason AS job_reason, j.updated_at AS job_updated_at,
+         j.remote_progress AS job_remote_progress, j.remote_status AS job_remote_status,
+         CASE WHEN j.state::text IN (${Prisma.join(AWAITING)}) THEN (
+           SELECT count(*) FROM audio_jobs o WHERE o.state::text IN (${Prisma.join(AWAITING)}) AND (o.created_at, o.id) < (j.created_at, j.id)
+         ) END AS job_queue_ahead`;
+
+type JobRow = Pick<Row, 'job_id' | 'job_state' | 'job_reason' | 'job_updated_at' | 'job_remote_progress' | 'job_remote_status' | 'job_queue_ahead'>;
+
+const toJob = (r: JobRow): SessionJob | null =>
+  r.job_id
+    ? {
+        id: r.job_id,
+        state: r.job_state!,
+        stateReason: r.job_reason,
+        updatedAt: r.job_updated_at!,
+        progress: jobProgress(r.job_state!, r.job_remote_progress),
+        stageProgress: stageProgress(r.job_state!, r.job_remote_progress),
+        queueAhead: r.job_queue_ahead === null ? null : Number(r.job_queue_ahead),
+        remoteStatus: r.job_state === 'TRANSCRIBING_REMOTE' ? r.job_remote_status : null,
+      }
+    : null;
+
 const SELECT = Prisma.sql`
   SELECT s.id, s.title, s.status, s.language, s.held_on, s.duration_sec, s.created_at, s.owner_id, s.timeline_version, s.media_version,
          t.id AS topic_id, t.name AS topic_name, c.id AS category_id, c.path::text AS category_path,
          EXISTS (SELECT 1 FROM audio_assets a WHERE a.session_id = s.id AND a.current_transcript_id IS NOT NULL) AS transcript_ready,
          (s.playback_path IS NOT NULL OR EXISTS (SELECT 1 FROM audio_assets a WHERE a.session_id = s.id AND a.playback_path IS NOT NULL)) AS has_audio,
-         j.id AS job_id, j.state::text AS job_state, j.state_reason AS job_reason, j.updated_at AS job_updated_at
+         ${JOB_COLUMNS}
   FROM class_sessions s
   JOIN topics t ON t.id = s.topic_id
   JOIN categories c ON c.id = t.category_id
   LEFT JOIN LATERAL (
-    SELECT j.id, j.state, j.state_reason, j.updated_at
+    SELECT j.id, j.state, j.state_reason, j.updated_at, j.remote_progress, j.remote_status, j.created_at
     FROM audio_assets a JOIN audio_jobs j ON j.asset_id = a.id
     WHERE a.session_id = s.id ORDER BY j.created_at DESC LIMIT 1
   ) j ON TRUE`;
@@ -61,7 +91,7 @@ const toSummary = (r: Row): SessionSummary => ({
   topic: { id: r.topic_id, name: r.topic_name },
   categoryId: r.category_id,
   transcriptReady: r.transcript_ready,
-  latestJob: r.job_id ? { id: r.job_id, state: r.job_state!, stateReason: r.job_reason, updatedAt: r.job_updated_at! } : null,
+  latestJob: toJob(r),
 });
 
 /** Opaque keyset cursor: created_at + id of the last item. */
@@ -106,14 +136,15 @@ export class PrismaSessionQueries implements SessionQueries {
 
   private async assets(sessionId: string): Promise<SessionAsset[]> {
     const rows = await this.prisma.db.$queryRaw<
-      { id: string; position: number; original_filename: string; duration_sec: number | null; offset_ms: number; transcript_ready: boolean; job_id: string | null; job_state: string | null; job_reason: string | null; job_updated_at: Date | null }[]
+      ({ id: string; position: number; original_filename: string; duration_sec: number | null; offset_ms: number; transcript_ready: boolean } & JobRow)[]
     >`
       SELECT a.id, a.position, a.original_filename, a.duration_sec, tl.offset_ms, a.current_transcript_id IS NOT NULL AS transcript_ready,
-             j.id AS job_id, j.state::text AS job_state, j.state_reason AS job_reason, j.updated_at AS job_updated_at
+             ${JOB_COLUMNS}
       FROM audio_assets a
       JOIN session_timeline tl ON tl.asset_id = a.id
       LEFT JOIN LATERAL (
-        SELECT j.id, j.state, j.state_reason, j.updated_at FROM audio_jobs j WHERE j.asset_id = a.id ORDER BY j.created_at DESC LIMIT 1
+        SELECT j.id, j.state, j.state_reason, j.updated_at, j.remote_progress, j.remote_status, j.created_at
+        FROM audio_jobs j WHERE j.asset_id = a.id ORDER BY j.created_at DESC LIMIT 1
       ) j ON TRUE
       WHERE a.session_id = ${sessionId}::uuid
       ORDER BY a.position, a.id`;
@@ -124,7 +155,7 @@ export class PrismaSessionQueries implements SessionQueries {
       durationSec: r.duration_sec,
       offsetMs: r.offset_ms,
       transcriptReady: r.transcript_ready,
-      job: r.job_id ? { id: r.job_id, state: r.job_state!, stateReason: r.job_reason, updatedAt: r.job_updated_at! } : null,
+      job: toJob(r),
     }));
   }
 

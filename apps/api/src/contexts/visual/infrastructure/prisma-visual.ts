@@ -1,9 +1,21 @@
 import { Injectable } from '@nestjs/common';
-import type { Prisma } from '../../../generated/prisma/client';
+import { Prisma } from '../../../generated/prisma/client';
 import { PrismaService } from '../../../shared-kernel/infrastructure/prisma/prisma.service';
-import type { Schematic, SchematicStore, SessionContent, SessionContentSource } from '../application/ports/visual.ports';
-import type { Bsg, SchematicKind } from '../domain/bsg';
+import type {
+  ConceptMap,
+  ConceptMapSource,
+  Schematic,
+  SchematicStore,
+  SessionContent,
+  SessionContentSource,
+  SuggestedVisual,
+  SuggestionRun,
+  SuggestionStore,
+  VisualOutput,
+} from '../application/ports/visual.ports';
+import type { Bsg } from '../domain/bsg';
 import type { WaveDrom } from '../domain/renderers';
+import type { StudyContent, VisualKind } from '../domain/study-visuals';
 
 type Row = Awaited<ReturnType<PrismaService['client']['schematic']['findUniqueOrThrow']>>;
 
@@ -14,7 +26,9 @@ const toSchematic = (r: Row): Schematic => ({
   status: r.status,
   statusReason: r.statusReason,
   title: r.title,
+  focus: r.focus,
   graph: r.graph as unknown as Bsg | null,
+  content: r.content as unknown as StudyContent | null,
   mermaid: r.mermaid,
   dot: r.dot,
   wavedrom: r.wavedrom as unknown as WaveDrom | null,
@@ -28,11 +42,11 @@ const toSchematic = (r: Row): Schematic => ({
 export class PrismaSchematicStore implements SchematicStore {
   constructor(private readonly prisma: PrismaService) {}
 
-  async create(input: { id: string; sessionId: string; kind: SchematicKind; requestedBy: string }): Promise<void> {
+  async create(input: { id: string; sessionId: string; kind: VisualKind; focus: string | null; requestedBy: string }): Promise<void> {
     await this.prisma.db.schematic.create({ data: { ...input, status: 'PENDING' } });
   }
 
-  async findActive(sessionId: string, kind: SchematicKind): Promise<Schematic | null> {
+  async findActive(sessionId: string, kind: VisualKind): Promise<Schematic | null> {
     const r = await this.prisma.db.schematic.findFirst({ where: { sessionId, kind, status: { in: ['PENDING', 'WAITING_QUOTA'] } }, orderBy: { createdAt: 'desc' } });
     return r ? toSchematic(r) : null;
   }
@@ -46,7 +60,8 @@ export class PrismaSchematicStore implements SchematicStore {
     return (await this.prisma.db.schematic.findMany({ where: { sessionId }, orderBy: { createdAt: 'desc' }, take: 50 })).map(toSchematic);
   }
 
-  async markReady(id: string, out: { title: string; graph: Bsg; mermaid: string; dot: string; wavedrom: WaveDrom | null; aiRunId: string }): Promise<void> {
+  async markReady(id: string, out: VisualOutput & { aiRunId: string }): Promise<void> {
+    const json = (v: unknown) => (v === null ? Prisma.DbNull : (v as Prisma.InputJsonValue));
     await this.prisma.db.schematic.update({
       where: { id },
       data: {
@@ -54,10 +69,11 @@ export class PrismaSchematicStore implements SchematicStore {
         statusReason: null,
         retryAt: null,
         title: out.title.slice(0, 200),
-        graph: out.graph as unknown as Prisma.InputJsonValue,
+        graph: json(out.graph),
+        content: json(out.content),
         mermaid: out.mermaid,
         dot: out.dot,
-        wavedrom: (out.wavedrom ?? undefined) as unknown as Prisma.InputJsonValue | undefined,
+        wavedrom: json(out.wavedrom),
         aiRunId: out.aiRunId,
       },
     });
@@ -140,5 +156,97 @@ export class PrismaSessionContent implements SessionContentSource {
   async isSystemOwner(userId: string): Promise<boolean> {
     const n = await this.prisma.db.userRole.count({ where: { userId, role: { key: 'OWNER' } } });
     return n > 0;
+  }
+}
+
+type SuggestionRow = Awaited<ReturnType<PrismaService['client']['visualSuggestion']['findUniqueOrThrow']>>;
+
+const toRun = (r: SuggestionRow): SuggestionRun => ({
+  id: r.id,
+  sessionId: r.sessionId,
+  status: r.status,
+  statusReason: r.statusReason,
+  items: r.items as unknown as SuggestedVisual[] | null,
+  requestedBy: r.requestedBy,
+  retryAt: r.retryAt,
+  createdAt: r.createdAt,
+  updatedAt: r.updatedAt,
+});
+
+@Injectable()
+export class PrismaSuggestionStore implements SuggestionStore {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async create(input: { id: string; sessionId: string; requestedBy: string }): Promise<void> {
+    await this.prisma.db.visualSuggestion.create({ data: { ...input, status: 'PENDING' } });
+  }
+
+  async findActive(sessionId: string): Promise<SuggestionRun | null> {
+    const r = await this.prisma.db.visualSuggestion.findFirst({ where: { sessionId, status: { in: ['PENDING', 'WAITING_QUOTA'] } }, orderBy: { createdAt: 'desc' } });
+    return r ? toRun(r) : null;
+  }
+
+  async latest(sessionId: string): Promise<SuggestionRun | null> {
+    const r = await this.prisma.db.visualSuggestion.findFirst({ where: { sessionId }, orderBy: { createdAt: 'desc' } });
+    return r ? toRun(r) : null;
+  }
+
+  async get(id: string): Promise<SuggestionRun | null> {
+    const r = await this.prisma.db.visualSuggestion.findUnique({ where: { id } });
+    return r ? toRun(r) : null;
+  }
+
+  async markReady(id: string, items: readonly SuggestedVisual[], aiRunId: string): Promise<void> {
+    await this.prisma.db.visualSuggestion.update({ where: { id }, data: { status: 'READY', statusReason: null, retryAt: null, items: items as unknown as Prisma.InputJsonValue, aiRunId } });
+  }
+
+  async markWaiting(id: string, retryAt: Date, reason: string): Promise<void> {
+    await this.prisma.db.visualSuggestion.update({ where: { id }, data: { status: 'WAITING_QUOTA', retryAt, statusReason: reason.slice(0, 300) } });
+  }
+
+  async markFailed(id: string, reason: string): Promise<void> {
+    await this.prisma.db.visualSuggestion.update({ where: { id }, data: { status: 'FAILED', retryAt: null, statusReason: reason.slice(0, 300) } });
+  }
+
+  listDue(now: Date, staleBefore: Date, limit: number): Promise<{ id: string }[]> {
+    return this.prisma.db.visualSuggestion.findMany({
+      where: { OR: [{ status: 'WAITING_QUOTA', retryAt: { lte: now } }, { status: 'PENDING', updatedAt: { lte: staleBefore } }] },
+      select: { id: true },
+      orderBy: { createdAt: 'asc' },
+      take: limit,
+    });
+  }
+}
+
+/** Concept graph of one class: concepts mentioned in its current transcripts + relations among them. */
+@Injectable()
+export class PrismaConceptMapSource implements ConceptMapSource {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async forSession(sessionId: string, includeCandidates: boolean): Promise<ConceptMap> {
+    const statuses = includeCandidates ? ['VERIFIED', 'UNVERIFIED'] : ['VERIFIED'];
+    const nodes = await this.prisma.db.$queryRaw<{ id: string; name: string; kind: string; definition: string; status: string; mentions: bigint; first_ms: number | null }[]>`
+      SELECT c.id, c.canonical_name AS name, c.kind::text AS kind, c.definition, c.status::text AS status,
+             count(m.id) AS mentions, min(m.start_ms + tl.offset_ms)::int AS first_ms
+      FROM session_timeline tl
+      JOIN concept_mentions m ON m.transcript_id = tl.transcript_id
+      JOIN concepts c ON c.id = m.concept_id
+      WHERE tl.session_id = ${sessionId}::uuid AND c.status::text IN (${Prisma.join(statuses)})
+      GROUP BY c.id
+      ORDER BY count(m.id) DESC, c.canonical_name
+      LIMIT 60`;
+    if (nodes.length === 0) return { nodes: [], edges: [] };
+    const ids = nodes.map((n) => n.id);
+    const edges = await this.prisma.db.$queryRaw<{ from: string; to: string; type: string }[]>`
+      SELECT DISTINCT r.from_concept_id AS "from", r.to_concept_id AS "to", r.type::text AS type
+      FROM concept_relations r
+      WHERE r.status::text IN (${Prisma.join(statuses)})
+        AND r.from_concept_id IN (${Prisma.join(ids.map((id) => Prisma.sql`${id}::uuid`))})
+        AND r.to_concept_id IN (${Prisma.join(ids.map((id) => Prisma.sql`${id}::uuid`))})
+      LIMIT 200`;
+    return {
+      nodes: nodes.map((n) => ({ id: n.id, name: n.name, kind: n.kind, definition: n.definition, verified: n.status === 'VERIFIED', mentions: Number(n.mentions), firstMs: n.first_ms })),
+      edges,
+    };
   }
 }

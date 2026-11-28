@@ -2,7 +2,16 @@ import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 
 const job = z
-  .object({ id: z.uuid(), state: z.string(), stateReason: z.string().nullable(), updatedAt: z.iso.datetime() })
+  .object({
+    id: z.uuid(),
+    state: z.string(),
+    stateReason: z.string().nullable(),
+    updatedAt: z.iso.datetime(),
+    progress: z.number().min(0).max(1).nullable().describe('Overall progress 0..1 for a status bar (null: no bar, e.g. failed)'),
+    stageProgress: z.number().min(0).max(1).nullable().describe('Progress of the current step when it reports one (transcription)'),
+    queueAhead: z.number().int().min(0).nullable().describe('Older uploads sent to transcription first (FIFO); null once sent'),
+    remoteStatus: z.string().nullable().describe('While TRANSCRIBING_REMOTE: QUEUED (waiting for the GPU) or TRANSCRIBING'),
+  })
   .meta({ id: 'SessionJob' });
 
 export const sessionSummarySchema = z

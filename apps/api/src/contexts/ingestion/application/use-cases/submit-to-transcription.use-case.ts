@@ -18,6 +18,7 @@ import { FRESH_REMOTE, ProviderFailures } from './provider-failures';
 
 /**
  * Sends the prepared audio to the provider with persist-before-send (PROJECT_PROPOSAL §6.4):
+ *   0. an older upload is still waiting to be sent → re-check later (FIFO by upload time);
  *   1. breaker not CLOSED → WAITING_TRANSCRIPTION_API (resumed by the recovery sweeper);
  *   2. no remote upload yet → create it and store its id/URL before any byte is sent;
  *   3. remote job already past UPLOADING (crash after the last chunk) → just mark it remote;
@@ -46,6 +47,11 @@ export class SubmitToTranscription {
 
     if (!(await this.circuit.isClosed())) {
       if (job.state !== 'WAITING_TRANSCRIPTION_API') await this.transitions.move(job, 'WAITING_TRANSCRIPTION_API', WAIT_REASONS.BREAKER_OPEN);
+      return;
+    }
+    // A job that already started sending bytes keeps going; a new one waits for its turn.
+    if (!job.remoteUploadUrl && (await this.jobs.countAheadForSubmission(job)) > 0) {
+      await this.pipeline.submitLater(job.id, job.attempt, this.settings.queueRecheckMs);
       return;
     }
     if (job.state !== 'SUBMITTING') job = await this.transitions.move(job, 'SUBMITTING', null, { lastErrorCode: null, lastErrorMessage: null });
@@ -123,6 +129,7 @@ export class SubmitToTranscription {
     if (!moved) return;
     await this.circuit.recordSuccess();
     // Safety net if the webhook never arrives; the reconciler covers lost schedules too.
-    await this.pipeline.checkRemote(moved.id, moved.attempt, this.settings.remotePollAfterMs);
+    // First poll soon, so the progress bar starts moving when the provider picks the job up.
+    await this.pipeline.checkRemote(moved.id, moved.attempt, Math.min(this.settings.remotePollAfterMs, 4 * this.settings.remoteProgressPollMs));
   }
 }

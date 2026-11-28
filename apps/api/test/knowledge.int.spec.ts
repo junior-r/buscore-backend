@@ -353,6 +353,40 @@ describe('Knowledge, AI gateway and hybrid search (integration)', () => {
     await http.get(`/api/v1/schematics/${created.id}`).set(auth('luis')).expect(404);
   });
 
+  it('study visuals: AI suggestions, then grounded key components with class times; concept map from relations', async () => {
+    const session = ids['vrmSession'];
+    await http.post(`/api/v1/sessions/${session}/visual-suggestions`).set(auth('ana')).expect(403);
+    expect((await http.get(`/api/v1/sessions/${session}/visual-suggestions`).set(auth('ana')).expect(200)).body).toEqual({ run: null });
+    await http.post(`/api/v1/sessions/${session}/visual-suggestions`).set(auth('owner')).expect(202);
+    const run = await eventually(async () => {
+      const r = (await http.get(`/api/v1/sessions/${session}/visual-suggestions`).set(auth('ana')).expect(200)).body.run;
+      return r?.status === 'READY' ? r : null;
+    }, 'suggestions READY');
+    expect(run.items.map((i: { kind: string }) => i.kind)).toEqual(['POWER_TREE', 'KEY_COMPONENTS']);
+
+    const pick = run.items[1];
+    const created = (await http.post(`/api/v1/sessions/${session}/schematics`).set(auth('owner')).send({ kind: pick.kind, focus: pick.focus }).expect(202)).body;
+    expect(created).toMatchObject({ kind: 'KEY_COMPONENTS', focus: 'la fase del VRM' });
+    const ready = await eventually(async () => {
+      const s = (await http.get(`/api/v1/schematics/${created.id}`).set(auth('ana')).expect(200)).body;
+      return s.status === 'READY' || s.status === 'FAILED' ? s : null;
+    }, 'components READY');
+    expect(ready.status).toBe('READY');
+    expect(ready.graph).toBeNull();
+    expect(ready.mindMap).toBeNull();
+    expect(ready.components.schema).toBe('components.v1');
+    // The invented one is dropped; the grounded one carries its class time.
+    expect(ready.components.components.map((c: { name: string }) => c.name)).toEqual(['MOSFET de la fase']);
+    expect(typeof ready.components.components[0].startMs).toBe('number');
+
+    const map = (await http.get(`/api/v1/sessions/${session}/concept-map`).set(auth('ana')).expect(200)).body;
+    const names = new Map(map.nodes.map((n: { id: string; name: string }) => [n.id, n.name]));
+    expect([...names.values()]).toEqual(expect.arrayContaining(['VRM phase', 'VCORE']));
+    expect(map.nodes.every((n: { verified: boolean }) => n.verified)).toBe(true);
+    expect(map.edges.map((e: { from: string; to: string; type: string }) => [names.get(e.from), names.get(e.to), e.type])).toContainEqual(['VRM phase', 'VCORE', 'POWERS']);
+    await http.get(`/api/v1/sessions/${session}/concept-map`).set(auth('luis')).expect(404);
+  });
+
   it('flashcards: built after enrichment from grounded quotes; the FSRS queue respects grants; reviews are idempotent', async () => {
     const cards = await eventually(async () => {
       const rows = await prisma.studyCard.findMany({ where: { sessionId: ids['vrmSession'] } });

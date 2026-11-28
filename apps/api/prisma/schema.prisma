@@ -789,6 +789,10 @@ enum SchematicKind {
   POWER_SEQUENCE
   SIGNAL_FLOW
   STAGE_TOPOLOGY
+  MIND_MAP
+  DIAGNOSTIC_FLOW
+  CLASS_TIMELINE
+  KEY_COMPONENTS
 }
 
 enum SchematicStatus {
@@ -806,8 +810,12 @@ model Schematic {
   status       SchematicStatus
   statusReason String?         @map("status_reason") @db.VarChar(300)
   title        String?         @db.VarChar(200)
+  /// What to focus on (from an AI suggestion); part of the prompt.
+  focus        String?         @db.VarChar(160)
   /// BSG v1 (validated: unique ids, edges to existing nodes, ≤ 40 nodes, increasing sequence).
   graph        Json?
+  /// Study visuals (mindmap.v1, diagflow.v1, timeline.v1 with times, components.v1 grounded).
+  content      Json?
   mermaid      String?
   dot          String?
   wavedrom     Json?
@@ -820,6 +828,25 @@ model Schematic {
   @@index([sessionId])
   @@index([status, updatedAt])
   @@map("schematics")
+}
+
+/// AI suggestions of which visuals suit a session (owner/admin request; one row per request).
+model VisualSuggestion {
+  id           String          @id @db.Uuid
+  sessionId    String          @map("session_id") @db.Uuid
+  status       SchematicStatus
+  statusReason String?         @map("status_reason") @db.VarChar(300)
+  /// visual-suggestions.v1 `suggestions` array.
+  items        Json?
+  aiRunId      String?         @map("ai_run_id") @db.Uuid
+  requestedBy  String          @map("requested_by") @db.Uuid
+  retryAt      DateTime?       @map("retry_at") @db.Timestamptz(3)
+  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([sessionId, createdAt])
+  @@index([status, updatedAt])
+  @@map("visual_suggestions")
 }
 
 // ---------------------------------------------------------------------------------------------

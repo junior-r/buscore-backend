@@ -24,6 +24,7 @@ import { SubmitToTranscription } from './application/use-cases/submit-to-transcr
 import { TrackRemoteJob } from './application/use-cases/track-remote-job.use-case';
 import { BullmqPipeline, IngestionWorkers } from './infrastructure/bullmq-pipeline';
 import { FsMediaFiles } from './infrastructure/fs-media-files';
+import { JOB_PROGRESS_NOTIFIER } from './application/ports/job-progress.port';
 import { JobEventsPublisher } from './infrastructure/job-events.publisher';
 import { SessionTimelinePublisher } from './infrastructure/session-timeline.publisher';
 import { KnowledgeStepsAdapter } from './infrastructure/knowledge-steps.adapter';
@@ -57,6 +58,8 @@ import { TusdHooksController } from './presentation/tusd-hooks.controller';
         chunkBytes: config.env.AVRA_TUS_CHUNK_MB * 1024 * 1024,
         maxAttempts: config.env.AVRA_MAX_ATTEMPTS,
         remotePollAfterMs: config.env.REMOTE_POLL_AFTER_MS,
+        remoteProgressPollMs: config.env.REMOTE_PROGRESS_POLL_MS,
+        queueRecheckMs: config.env.QUEUE_RECHECK_MS,
         resumeBatch: 5,
       }),
     },
@@ -77,6 +80,7 @@ import { TusdHooksController } from './presentation/tusd-hooks.controller';
     RunEnrichment,
     AudioJobQueries,
     JobEventsPublisher,
+    { provide: JOB_PROGRESS_NOTIFIER, useExisting: JobEventsPublisher },
     SessionTimelinePublisher,
     IngestionWorkers,
   ],

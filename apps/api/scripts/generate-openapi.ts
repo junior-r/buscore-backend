@@ -8,6 +8,8 @@ import { loadConfig } from '../src/config/load-config';
 import { toContractJsonSchema } from '../src/contexts/ai-gateway/application';
 import { conceptExtractionSchema } from '../src/contexts/knowledge/application';
 import { CLIENT_EVENT_SCHEMAS } from '../src/platform/events/client-events';
+import { bsgSchema } from '../src/contexts/visual/domain/bsg';
+import { componentsSchema, diagnosticFlowSchema, mindMapSchema, suggestionsSchema, timelineSchema } from '../src/contexts/visual/domain/study-visuals';
 
 /** Writes contracts/openapi.json (repo root). Run with `pnpm contracts:generate`. */
 async function main(): Promise<void> {
@@ -39,6 +41,19 @@ async function main(): Promise<void> {
   const photoFile = resolve(aiDir, 'photo-analysis.v1.schema.json');
   writeFileSync(photoFile, `${JSON.stringify(toContractJsonSchema(photoAnalysisSchema), null, 2)}\n`);
   console.log(`wrote ${photoFile}`);
+  const visuals: Record<string, z.ZodType> = {
+    'bsg.v1': bsgSchema,
+    'mindmap.v1': mindMapSchema,
+    'diagflow.v1': diagnosticFlowSchema,
+    'timeline.v1': timelineSchema,
+    'components.v1': componentsSchema,
+    'visual-suggestions.v1': suggestionsSchema,
+  };
+  for (const [name, schema] of Object.entries(visuals)) {
+    const file = resolve(aiDir, `${name}.schema.json`);
+    writeFileSync(file, `${JSON.stringify(toContractJsonSchema(schema), null, 2)}\n`);
+    console.log(`wrote ${file}`);
+  }
 }
 
 void main();

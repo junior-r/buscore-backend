@@ -1,10 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { Prisma } from '../../../generated/prisma/client';
+import { Prisma } from '../../../generated/prisma/client';
 import { ID_GENERATOR, type IdGenerator } from '../../../shared-kernel/application/id-generator.port';
 import { PrismaService } from '../../../shared-kernel/infrastructure/prisma/prisma.service';
 import type { AudioJobEventView, AudioJobRepository, JobPatch, NewAudioJob } from '../application/ports/audio-job.repository';
 import type { AudioJob } from '../domain/audio-job';
-import type { AudioJobState } from '../domain/audio-job-state';
+import { AWAITING_SUBMISSION, type AudioJobState } from '../domain/audio-job-state';
 
 const JOB = {
   id: true,
@@ -98,6 +98,16 @@ export class PrismaAudioJobRepository implements AudioJobRepository {
       data: { ...patch, version: { increment: 1 } },
     });
     return count === 1;
+  }
+
+  async countAheadForSubmission(job: Pick<AudioJob, 'id'>): Promise<number> {
+    // Compared with the stored row (not a JS Date parameter) so precision/time zone cannot shift it.
+    const rows = await this.prisma.db.$queryRaw<{ n: bigint }[]>`
+      SELECT count(*) AS n FROM audio_jobs o, audio_jobs me
+      WHERE me.id = ${job.id}::uuid AND o.id <> me.id
+        AND o.state::text IN (${Prisma.join([...AWAITING_SUBMISSION])})
+        AND (o.created_at, o.id) < (me.created_at, me.id)`;
+    return Number(rows[0]?.n ?? 0);
   }
 
   listStale(state: AudioJobState, changedBefore: Date, limit: number): Promise<AudioJob[]> {

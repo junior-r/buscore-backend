@@ -36,6 +36,32 @@
         "transcriptReady": {
           "type": "boolean",
           "description": "True once the session has a transcript"
+        },
+        "progress": {
+          "description": "Overall progress 0..1 (null: no bar, e.g. failed). Same state as previousState = progress-only update",
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stageProgress": {
+          "description": "Progress of the current step, when it reports one (transcription)",
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [

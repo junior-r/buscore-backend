@@ -104,6 +104,10 @@ export const envSchema = z.object({
   RECONCILE_INTERVAL_MS: z.coerce.number().int().min(100).default(300_000),
   /** TRANSCRIBING_REMOTE without a webhook for this long: poll Avra. */
   REMOTE_POLL_AFTER_MS: z.coerce.number().int().min(100).default(600_000),
+  // Avra sends no progress webhook: poll this often while it transcribes (its API allows 300/min).
+  REMOTE_PROGRESS_POLL_MS: z.coerce.number().int().min(100).default(15_000),
+  // A job waiting behind older uploads re-checks its turn this often (FIFO submission).
+  QUEUE_RECHECK_MS: z.coerce.number().int().min(100).default(10_000),
   OUTBOX_POLL_MS: z.coerce.number().int().min(50).default(500),
 
   INTERNAL_TOKEN_FILE: z.string().optional(),
