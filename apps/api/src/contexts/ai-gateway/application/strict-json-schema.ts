@@ -30,7 +30,20 @@ function strictify(node: Json): Json {
  * schema stays the source of truth and validates every answer again.
  */
 export function toStrictJsonSchema(schema: ZodType): Record<string, unknown> {
-  return strictify(z.toJSONSchema(schema, { target: 'draft-2020-12', io: 'output' }) as Json) as Record<string, unknown>;
+  return strictify(inlineRootRef(z.toJSONSchema(schema, { target: 'draft-2020-12', io: 'output' }) as { [key: string]: Json })) as Record<string, unknown>;
+}
+
+/**
+ * A schema with `.meta({ id })` converts to `{ $ref: '#/$defs/<id>', $defs }`. Tool input
+ * schemas need `type: 'object'` at the root (Claude Code answered `400 input_schema.type: Field
+ * required`), so the referenced definition becomes the root; `$defs` stays for nested refs.
+ */
+function inlineRootRef(root: { [key: string]: Json }): { [key: string]: Json } {
+  const { $ref: ref, $defs: defs, ...rest } = root;
+  const name = typeof ref === 'string' ? /^#\/\$defs\/([^/]+)$/.exec(ref)?.[1] : undefined;
+  const target = name && defs && typeof defs === 'object' && !Array.isArray(defs) ? defs[name] : undefined;
+  if (!target || typeof target !== 'object' || Array.isArray(target)) return root;
+  return { ...rest, ...target, $defs: defs as Json };
 }
 
 /** Full JSON Schema (with constraints) for `contracts/ai/*.schema.json`. */
