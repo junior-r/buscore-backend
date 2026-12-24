@@ -23,6 +23,7 @@ export interface UserSummary {
 
 export interface UserRepository {
   findCredentialsByEmail(email: string): Promise<UserCredentials | null>;
+  findCredentialsById(userId: string): Promise<UserCredentials | null>;
   findSummary(userId: string): Promise<UserSummary | null>;
   /** Roles, permissions and grants of an ACTIVE user; null if missing or not active. */
   findActivePrincipal(userId: string): Promise<Principal | null>;

@@ -38,6 +38,12 @@ import { CaptchaGuard } from './presentation/captcha.guard';
 import { AdminController } from './presentation/admin.controller';
 import { AuthController } from './presentation/auth.controller';
 import { MeController } from './presentation/me.controller';
+import { PASSKEY_REPOSITORY } from './application/ports/passkey.repository';
+import { WEBAUTHN } from './application/ports/webauthn.port';
+import { ManagePasskeys, PasskeySignIn } from './application/use-cases/passkeys.use-cases';
+import { PrismaPasskeyRepository } from './infrastructure/prisma-passkey.repository';
+import { relyingPartyFrom, SimpleWebAuthn } from './infrastructure/simple-webauthn';
+import { PasskeysController } from './presentation/passkeys.controller';
 
 export const ACCESS_TOKEN_AUDIENCE = 'buscore-api';
 
@@ -49,7 +55,7 @@ export const ACCESS_TOKEN_AUDIENCE = 'buscore-api';
       useFactory: (config: AppConfig) => [{ ttl: 60_000, limit: config.env.AUTH_RATE_LIMIT_PER_MIN }],
     }),
   ],
-  controllers: [AuthController, MeController, AdminController],
+  controllers: [AuthController, MeController, PasskeysController, AdminController],
   providers: [
     { provide: USER_REPOSITORY, useClass: PrismaUserRepository },
     { provide: REFRESH_TOKEN_REPOSITORY, useClass: PrismaRefreshTokenRepository },
@@ -60,6 +66,10 @@ export const ACCESS_TOKEN_AUDIENCE = 'buscore-api';
     { provide: DEPLOY_TOKEN_REPOSITORY, useClass: PrismaDeployTokenRepository },
     ManageDeployTokens,
     AuthenticateDeployToken,
+    { provide: PASSKEY_REPOSITORY, useClass: PrismaPasskeyRepository },
+    { provide: WEBAUTHN, inject: [APP_CONFIG], useFactory: (config: AppConfig) => new SimpleWebAuthn(relyingPartyFrom(config.env.PUBLIC_BASE_URL)) },
+    ManagePasskeys,
+    PasskeySignIn,
     {
       provide: CAPTCHA_VERIFIER,
       inject: [APP_CONFIG],
