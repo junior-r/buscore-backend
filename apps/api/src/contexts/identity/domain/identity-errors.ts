@@ -30,3 +30,7 @@ export class NotAllowed extends define('FORBIDDEN', 'FORBIDDEN', 'You are not al
 export class UserNotFound extends define('USER_NOT_FOUND', 'NOT_FOUND', 'User not found') {}
 export class OwnerAlreadyExists extends define('OWNER_ALREADY_EXISTS', 'CONFLICT', 'An owner account already exists') {}
 export class DeployTokenNotFound extends define('DEPLOY_TOKEN_NOT_FOUND', 'NOT_FOUND', 'Deploy token not found') {}
+/** Unknown, expired or reused challenge, unknown credential or a failed signature: one answer. */
+export class PasskeyInvalid extends define('PASSKEY_INVALID', 'UNAUTHENTICATED', 'The passkey could not be verified') {}
+export class PasskeyNotFound extends define('PASSKEY_NOT_FOUND', 'NOT_FOUND', 'Passkey not found') {}
+export class PasskeyLimitReached extends define('PASSKEY_LIMIT_REACHED', 'CONFLICT', 'This account already has the maximum number of passkeys') {}

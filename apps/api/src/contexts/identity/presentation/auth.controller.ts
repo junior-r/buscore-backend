@@ -9,6 +9,7 @@ import { Public } from '../../../platform/auth-guards/decorators';
 import { ProblemException } from '../../../platform/http/problem.exception';
 import { CAPTCHA_VERIFIER, type CaptchaVerifier } from '../application/ports/captcha-verifier.port';
 import { AcceptInvite } from '../application/use-cases/accept-invite.use-case';
+import { PasskeySignIn } from '../application/use-cases/passkeys.use-cases';
 import { RefreshSession } from '../application/use-cases/refresh-session.use-case';
 import type { IssuedSession } from '../application/use-cases/session-issuer';
 import { SignIn } from '../application/use-cases/sign-in.use-case';
@@ -23,6 +24,7 @@ import {
   SignInDto,
 } from './identity.schemas';
 import { CaptchaGuard } from './captcha.guard';
+import { PasskeyCeremonyDto, PasskeySignInDto } from './passkey.schemas';
 import { clearSessionCookies, setSessionCookies } from './session-cookies';
 
 type TokenSource = { kind: 'body' | 'cookie'; token: string } | null;
@@ -37,6 +39,7 @@ export class AuthController {
     private readonly refresh: RefreshSession,
     private readonly signOut: SignOut,
     private readonly acceptInvite: AcceptInvite,
+    private readonly passkeySignIn: PasskeySignIn,
     @Inject(AUTH_COOKIE_SETTINGS) private readonly cookies: AuthCookieSettings,
     @Inject(CAPTCHA_VERIFIER) private readonly captcha: CaptchaVerifier,
   ) {}
@@ -53,6 +56,22 @@ export class AuthController {
   @ZodResponse({ status: 200, type: SessionDto, description: 'Signed in. Web: Set-Cookie; mobile: tokens in the body.' })
   async postSignIn(@Body() body: SignInDto, @Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<SessionDto> {
     const session = await this.signIn.execute({ email: body.email, password: body.password, deviceLabel: body.deviceLabel, ip: req.ip });
+    return this.respond(session, body.client, res);
+  }
+
+  // No CAPTCHA: a passkey needs the user's device and its biometric/PIN, which bots do not have.
+  @Post('passkey/options')
+  @HttpCode(HttpStatus.OK)
+  @ZodResponse({ status: 200, type: PasskeyCeremonyDto, description: 'Options for navigator.credentials.get() (usernameless)' })
+  postPasskeyOptions(): Promise<PasskeyCeremonyDto> {
+    return this.passkeySignIn.begin();
+  }
+
+  @Post('passkey')
+  @HttpCode(HttpStatus.OK)
+  @ZodResponse({ status: 200, type: SessionDto, description: 'Signed in with a passkey. 401 PASSKEY_INVALID otherwise.' })
+  async postPasskeySignIn(@Body() body: PasskeySignInDto, @Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<SessionDto> {
+    const session = await this.passkeySignIn.finish({ challengeId: body.challengeId, response: body.response, deviceLabel: body.deviceLabel, ip: req.ip });
     return this.respond(session, body.client, res);
   }
 

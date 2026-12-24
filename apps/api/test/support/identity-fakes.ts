@@ -4,6 +4,9 @@ import type { UnitOfWork } from '../../src/shared-kernel/application/unit-of-wor
 import type { AccessTokenClaims, AccessTokens, IssuedAccessToken } from '../../src/contexts/identity/application/ports/access-token.port';
 import type { AuditEntry, AuditLog } from '../../src/contexts/identity/application/ports/audit-log.port';
 import type { InviteRepository, NewInvite } from '../../src/contexts/identity/application/ports/invite.repository';
+import type { PasskeyRepository } from '../../src/contexts/identity/application/ports/passkey.repository';
+import type { CredentialJson, WebAuthn } from '../../src/contexts/identity/application/ports/webauthn.port';
+import type { ChallengePurpose, Passkey, WebauthnChallenge } from '../../src/contexts/identity/domain/passkey';
 import type { PasswordHasher } from '../../src/contexts/identity/application/ports/password-hasher.port';
 import type { NewRefreshToken, RefreshTokenRepository } from '../../src/contexts/identity/application/ports/refresh-token.repository';
 import type { SecureTokens } from '../../src/contexts/identity/application/ports/secure-tokens.port';
@@ -112,6 +115,10 @@ export class InMemoryUsers implements UserRepository {
     const u = [...this.rows.values()].find((r) => r.email === email);
     return u ? { id: u.id, status: u.status, passwordHash: u.passwordHash } : null;
   }
+  async findCredentialsById(userId: string) {
+    const u = this.rows.get(userId);
+    return u ? { id: u.id, status: u.status, passwordHash: u.passwordHash } : null;
+  }
   async findSummary(userId: string): Promise<UserSummary | null> {
     const u = this.rows.get(userId);
     return u ? { id: u.id, status: u.status, roles: u.roles } : null;
@@ -186,5 +193,57 @@ export class MemoryAudit implements AuditLog {
   }
   actions(): string[] {
     return this.entries.map((e) => e.action);
+  }
+}
+
+export class InMemoryPasskeys implements PasskeyRepository {
+  readonly rows = new Map<string, Passkey>();
+  readonly challenges = new Map<string, WebauthnChallenge>();
+  async create(p: Passkey) {
+    this.rows.set(p.id, p);
+  }
+  async listByUser(userId: string) {
+    return [...this.rows.values()].filter((p) => p.userId === userId);
+  }
+  async findByCredentialId(credentialId: string) {
+    return [...this.rows.values()].find((p) => p.credentialId === credentialId) ?? null;
+  }
+  async recordUse(id: string, counter: number, at: Date) {
+    const p = this.rows.get(id);
+    if (p) this.rows.set(id, { ...p, counter, lastUsedAt: at });
+  }
+  async delete(userId: string, id: string) {
+    return this.rows.get(id)?.userId === userId && this.rows.delete(id);
+  }
+  async saveChallenge(c: WebauthnChallenge) {
+    this.challenges.set(c.id, c);
+  }
+  async consumeChallenge(id: string, purpose: ChallengePurpose, now: Date) {
+    const c = this.challenges.get(id);
+    this.challenges.delete(id);
+    return c && c.purpose === purpose && c.expiresAt > now ? c : null;
+  }
+}
+
+/** Accepts a response `{ id, challenge, ok }` when `challenge` matches and `ok` is not false. */
+export class FakeWebAuthn implements WebAuthn {
+  private n = 0;
+  async registrationOptions() {
+    this.n += 1;
+    return { challenge: `reg-${this.n}` };
+  }
+  async verifyRegistration(response: CredentialJson, expectedChallenge: string) {
+    if (response.challenge !== expectedChallenge || response.ok === false) return null;
+    return { credentialId: String(response.id), publicKey: new Uint8Array([1]), counter: 0, transports: ['internal'], deviceType: 'singleDevice', backedUp: false };
+  }
+  async signInOptions() {
+    this.n += 1;
+    return { challenge: `auth-${this.n}` };
+  }
+  credentialIdOf(response: CredentialJson) {
+    return typeof response.id === 'string' ? response.id : null;
+  }
+  async verifySignIn(response: CredentialJson, expectedChallenge: string, passkey: Passkey) {
+    return response.challenge === expectedChallenge && response.ok !== false ? { newCounter: passkey.counter + 1 } : null;
   }
 }

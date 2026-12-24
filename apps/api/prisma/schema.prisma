@@ -51,6 +51,7 @@ model User {
   grants        AccessGrant[]  @relation("GrantUser")
   refreshTokens RefreshToken[]
   deployTokens  DeployToken[]
+  passkeys      Passkey[]
 
   @@map("users")
 }
@@ -158,6 +159,38 @@ model RefreshToken {
   @@index([familyId])
   @@index([userId])
   @@map("refresh_tokens")
+}
+
+/// WebAuthn credential (passkey: Windows Hello, Touch ID, Android, security key). Only the public key.
+model Passkey {
+  id           String    @id @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// base64url credential id from the authenticator
+  credentialId String    @unique @map("credential_id") @db.VarChar(1024)
+  publicKey    Bytes     @map("public_key")
+  counter      BigInt    @default(0)
+  transports   String[]
+  deviceType   String    @map("device_type") @db.VarChar(16)
+  backedUp     Boolean   @map("backed_up")
+  name         String    @db.VarChar(80)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastUsedAt   DateTime? @map("last_used_at") @db.Timestamptz(3)
+
+  @@index([userId])
+  @@map("passkeys")
+}
+
+/// Single-use WebAuthn challenge (registration or sign-in), deleted when consumed or expired.
+model WebauthnChallenge {
+  id        String   @id @db.Uuid
+  purpose   String   @db.VarChar(16)
+  challenge String   @db.VarChar(128)
+  userId    String?  @map("user_id") @db.Uuid
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+
+  @@index([expiresAt])
+  @@map("webauthn_challenges")
 }
 
 model AuditLog {

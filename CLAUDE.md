@@ -278,6 +278,17 @@ error) behind `CaptchaGuard` on `POST /auth/sign-in` and `POST /auth/invites/:to
 web clients (`captchaToken` in the body; `client: 'mobile'` is not challenged, rate limit only).
 `GET /api/v1/auth/config` returns `turnstileSiteKey` (null = off). Site key and secret must be set
 together or the api refuses to start. `/files/*` and `/api/v1/events` are never challenged.
+Passkeys (WebAuthn, identity): `@simplewebauthn/server` (MIT) behind the `WEBAUTHN` port
+(`SimpleWebAuthn`; RP id/origin from `PUBLIC_BASE_URL`, so dev is `localhost`). Discoverable
+credentials, `userVerification: 'required'` (Windows Hello, Touch ID, Android screen lock, security
+keys), attestation `none`. Tables `passkeys` (public key, counter, ≤ 10 per user) and
+`webauthn_challenges` (single use: consumed by `DELETE … RETURNING`, 5 min). Adding one needs the
+password again: `POST /api/v1/me/passkeys/registration/options {password}` →
+`POST /me/passkeys/registration {challengeId, response, name}`; `GET /me/passkeys`,
+`DELETE /me/passkeys/:id`. Usernameless sign-in (no CAPTCHA, rate limited):
+`POST /api/v1/auth/passkey/options` → `POST /auth/passkey {challengeId, response, client}` (same
+`Session` as password sign-in). Every failure is `401 PASSKEY_INVALID`. Integration tests use a
+software authenticator (`test/support/software-authenticator.ts`, real ES256 signatures).
 Multi-audio classes (case 1): a class session has ordered audio assets (`audio_assets.position`,
 `current_transcript_id` per asset; `class_sessions.current_transcript_id` is gone). The SQL view
 `session_timeline(session_id, asset_id, position, transcript_id, offset_ms, duration_ms)` gives

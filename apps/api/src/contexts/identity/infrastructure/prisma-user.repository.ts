@@ -26,6 +26,10 @@ export class PrismaUserRepository implements UserRepository {
     });
   }
 
+  async findCredentialsById(userId: string): Promise<UserCredentials | null> {
+    return this.prisma.db.user.findUnique({ where: { id: userId }, select: { id: true, status: true, passwordHash: true } });
+  }
+
   async findSummary(userId: string): Promise<UserSummary | null> {
     const user = await this.prisma.db.user.findUnique({
       where: { id: userId },
