@@ -7,9 +7,9 @@ const tree: Bsg = {
   kind: 'POWER_TREE',
   title: 'Árbol de alimentación de la CPU',
   nodes: [
-    { id: 'psu12v', label: 'PSU 12 V', type: 'RAIL', level: 0, voltage: '12 V', conceptName: null, evidence: null },
-    { id: 'vrm', label: 'VRM "fase"', type: 'STAGE', level: 0, voltage: null, conceptName: 'VRM phase', evidence: null },
-    { id: 'vcore', label: 'VCORE', type: 'RAIL', level: 1, voltage: '1.2 V', conceptName: 'VCORE', evidence: null },
+    { id: 'psu12v', label: 'PSU 12 V', type: 'RAIL', symbol: null, package: null, level: 0, voltage: '12 V', conceptName: null, evidence: null },
+    { id: 'vrm', label: 'VRM "fase"', type: 'STAGE', symbol: null, package: null, level: 0, voltage: null, conceptName: 'VRM phase', evidence: null },
+    { id: 'vcore', label: 'VCORE', type: 'RAIL', symbol: null, package: null, level: 1, voltage: '1.2 V', conceptName: 'VCORE', evidence: null },
   ],
   edges: [
     { from: 'psu12v', to: 'vrm', type: 'POWERS', label: null },
@@ -24,7 +24,7 @@ const sequence: Bsg = {
   kind: 'POWER_SEQUENCE',
   title: 'S5 → S0',
   edges: [],
-  nodes: [{ id: 'pch', label: 'PCH', type: 'IC', level: 0, voltage: null, conceptName: null, evidence: null }],
+  nodes: [{ id: 'pch', label: 'PCH', type: 'IC', symbol: null, package: null, level: 0, voltage: null, conceptName: null, evidence: null }],
   sequence: [
     { order: 1, signal: '5VSB', event: 'RISES', after: null },
     { order: 2, signal: 'RSMRST#', event: 'DEASSERTS', after: '5VSB' },
@@ -113,9 +113,9 @@ describe('node evidence', () => {
     kind: 'POWER_TREE',
     title: 'VRM',
     nodes: [
-      { id: 'vrm', label: 'VRM', type: 'STAGE', level: 0, voltage: null, conceptName: null, evidence: { segmentFrom: 2, segmentTo: 3, quote: '«el VRM baja a 1.2 V»' } },
-      { id: 'cpu', label: 'CPU', type: 'IC', level: 0, voltage: null, conceptName: null, evidence: { segmentFrom: 1, segmentTo: 1, quote: 'inventado' } },
-      { id: 'ram', label: 'RAM', type: 'IC', level: 0, voltage: null, conceptName: null, evidence: null },
+      { id: 'vrm', label: 'VRM', type: 'STAGE', symbol: null, package: null, level: 0, voltage: null, conceptName: null, evidence: { segmentFrom: 2, segmentTo: 3, quote: '«el VRM baja a 1.2 V»' } },
+      { id: 'cpu', label: 'CPU', type: 'IC', symbol: null, package: null, level: 0, voltage: null, conceptName: null, evidence: { segmentFrom: 1, segmentTo: 1, quote: 'inventado' } },
+      { id: 'ram', label: 'RAM', type: 'IC', symbol: null, package: null, level: 0, voltage: null, conceptName: null, evidence: null },
     ],
     edges: [
       { from: 'vrm', to: 'cpu', type: 'POWERS', label: null },

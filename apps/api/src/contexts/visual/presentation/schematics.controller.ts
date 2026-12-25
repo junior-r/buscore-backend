@@ -8,8 +8,8 @@ import { VISUAL_STATUS_CODES, type Schematic, type SuggestionRun } from '../appl
 import { RequestSchematic, SchematicQueries } from '../application/use-cases/schematic.use-cases';
 import { RequestSuggestions, SessionVisualQueries } from '../application/use-cases/suggestions.use-cases';
 import { bsgSchema } from '../domain/bsg';
-import { simulationSchema } from '../domain/simulation';
-import { componentsSchema, diagnosticFlowSchema, mindMapSchema, suggestionsSchema, timelineSchema, VISUAL_KINDS } from '../domain/study-visuals';
+import { simulationSchema, storedSimulation, type TimedSimulation } from '../domain/simulation';
+import { componentsSchema, diagnosticFlowSchema, mindMapSchema, storedComponents, suggestionsSchema, timelineSchema, VISUAL_KINDS, type PlacedComponents } from '../domain/study-visuals';
 
 const status = z.enum(['PENDING', 'WAITING_QUOTA', 'READY', 'FAILED']).describe('WAITING_QUOTA resumes automatically at retryAt');
 const statusCode = z
@@ -116,8 +116,8 @@ const toDto = ({ content, ...s }: Schematic): SchematicDto => ({
   mindMap: content?.schema === 'mindmap.v1' ? content : null,
   diagnosticFlow: content?.schema === 'diagflow.v1' ? content : null,
   timeline: content?.schema === 'timeline.v1' ? (content as SchematicDto['timeline']) : null,
-  components: content?.schema === 'components.v1' ? (content as SchematicDto['components']) : null,
-  simulation: content?.schema === 'sim.v1' ? (content as SchematicDto['simulation']) : null,
+  components: content?.schema === 'components.v1' ? storedComponents(content as PlacedComponents) : null,
+  simulation: content?.schema === 'sim.v1' ? storedSimulation(content as TimedSimulation) : null,
   wavedrom: s.wavedrom ? { signal: [...s.wavedrom.signal], head: s.wavedrom.head } : null,
   retryAt: s.retryAt?.toISOString() ?? null,
   createdAt: s.createdAt.toISOString(),

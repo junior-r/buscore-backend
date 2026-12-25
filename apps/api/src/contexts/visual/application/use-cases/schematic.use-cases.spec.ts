@@ -10,8 +10,8 @@ const graph: Bsg = {
   kind: 'BLOCK',
   title: 'VRM',
   nodes: [
-    { id: 'a', label: 'A', type: 'IC', level: 0, voltage: null, conceptName: null, evidence: null },
-    { id: 'b', label: 'B', type: 'RAIL', level: 0, voltage: '1.2 V', conceptName: null, evidence: null },
+    { id: 'a', label: 'A', type: 'IC', symbol: null, package: null, level: 0, voltage: null, conceptName: null, evidence: null },
+    { id: 'b', label: 'B', type: 'RAIL', symbol: null, package: null, level: 0, voltage: '1.2 V', conceptName: null, evidence: null },
   ],
   edges: [{ from: 'a', to: 'b', type: 'POWERS', label: null }],
   sequence: [],

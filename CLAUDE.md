@@ -289,6 +289,15 @@ password again: `POST /api/v1/me/passkeys/registration/options {password}` →
 `POST /api/v1/auth/passkey/options` → `POST /auth/passkey {challengeId, response, client}` (same
 `Session` as password sign-in). Every failure is `401 PASSKEY_INVALID`. Integration tests use a
 software authenticator (`test/support/software-authenticator.ts`, real ES256 signatures).
+Physical parts and 3D (visual): BSG nodes (`schematic-extraction@v4`), simulation pieces
+(`topic-simulation@v2`) and key components (`key-components@v2`) carry nullable `symbol`
+(COMPONENT_SYMBOLS) and `package` (COMPONENT_PACKAGES: TO_252, QFN, POLYMER_CAN, CHIP_CAPACITOR,
+POWER_INDUCTOR, TEST_POINT, MODULE …); older rows read with nulls (`storedBsg`,
+`storedSimulation`, `storedComponents`). `domain/parts-catalog.ts` (parts.v1) holds how each package
+is built from boxes/cylinders/spheres/tori in mm, with named parts (es/en explanation, `inner`,
+exploded offset), the printed-label spot and board pads; `packageFor` = named package → symbol
+default → node-type default. `pnpm contracts:generate` writes `contracts/visual/parts.v1.json`
+(+ schema); web and Android build the same 3D parts from it (no downloaded models).
 Multi-audio classes (case 1): a class session has ordered audio assets (`audio_assets.position`,
 `current_transcript_id` per asset; `class_sessions.current_transcript_id` is gone). The SQL view
 `session_timeline(session_id, asset_id, position, transcript_id, offset_ms, duration_ms)` gives

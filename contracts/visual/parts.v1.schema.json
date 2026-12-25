@@ -1,0 +1,959 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "type": "string",
+      "const": "parts.v1"
+    },
+    "materials": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "enum": [
+          "epoxy",
+          "tin",
+          "copper",
+          "gold",
+          "silicon",
+          "ceramic",
+          "ceramicWhite",
+          "ferrite",
+          "aluminium",
+          "sleeve",
+          "rubber",
+          "resistorBody",
+          "bandBrown",
+          "bandBlack",
+          "bandOrange",
+          "bandGold",
+          "quartz",
+          "lens",
+          "nickel",
+          "substrate",
+          "plastic",
+          "solder",
+          "paper",
+          "polymer",
+          "mark"
+        ]
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "color": {
+            "type": "string",
+            "pattern": "^#[0-9a-f]{6}$"
+          },
+          "metalness": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "roughness": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "opacity": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "required": [
+          "color",
+          "metalness",
+          "roughness",
+          "opacity"
+        ],
+        "additionalProperties": false
+      },
+      "required": [
+        "epoxy",
+        "tin",
+        "copper",
+        "gold",
+        "silicon",
+        "ceramic",
+        "ceramicWhite",
+        "ferrite",
+        "aluminium",
+        "sleeve",
+        "rubber",
+        "resistorBody",
+        "bandBrown",
+        "bandBlack",
+        "bandOrange",
+        "bandGold",
+        "quartz",
+        "lens",
+        "nickel",
+        "substrate",
+        "plastic",
+        "solder",
+        "paper",
+        "polymer",
+        "mark"
+      ]
+    },
+    "packages": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "enum": [
+          "TO_220",
+          "TO_252",
+          "SOT_23",
+          "SOIC_8",
+          "QFN",
+          "BGA",
+          "AXIAL",
+          "RADIAL_CAN",
+          "POLYMER_CAN",
+          "CHIP_RESISTOR",
+          "CHIP_CAPACITOR",
+          "CHIP_LED",
+          "CHIP_FUSE",
+          "SOD_123",
+          "POWER_INDUCTOR",
+          "TOROID",
+          "CRYSTAL_HC49",
+          "CRYSTAL_SMD",
+          "HEADER",
+          "TEST_POINT",
+          "MODULE"
+        ]
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "object",
+            "properties": {
+              "es": {
+                "type": "string",
+                "minLength": 1
+              },
+              "en": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "es",
+              "en"
+            ],
+            "additionalProperties": false
+          },
+          "size": {
+            "type": "string"
+          },
+          "bounds": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "items": false,
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "parts": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]*$"
+                },
+                "name": {
+                  "type": "object",
+                  "properties": {
+                    "es": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "en": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "es",
+                    "en"
+                  ],
+                  "additionalProperties": false
+                },
+                "about": {
+                  "type": "object",
+                  "properties": {
+                    "es": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "en": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "es",
+                    "en"
+                  ],
+                  "additionalProperties": false
+                },
+                "inner": {
+                  "type": "boolean"
+                },
+                "explode": {
+                  "type": "array",
+                  "prefixItems": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "items": false,
+                  "minItems": 3,
+                  "maxItems": 3
+                },
+                "shapes": {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "box"
+                          },
+                          "material": {
+                            "type": "string",
+                            "enum": [
+                              "epoxy",
+                              "tin",
+                              "copper",
+                              "gold",
+                              "silicon",
+                              "ceramic",
+                              "ceramicWhite",
+                              "ferrite",
+                              "aluminium",
+                              "sleeve",
+                              "rubber",
+                              "resistorBody",
+                              "bandBrown",
+                              "bandBlack",
+                              "bandOrange",
+                              "bandGold",
+                              "quartz",
+                              "lens",
+                              "nickel",
+                              "substrate",
+                              "plastic",
+                              "solder",
+                              "paper",
+                              "polymer",
+                              "mark"
+                            ]
+                          },
+                          "at": {
+                            "type": "array",
+                            "prefixItems": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "number"
+                              }
+                            ],
+                            "items": false,
+                            "minItems": 3,
+                            "maxItems": 3
+                          },
+                          "size": {
+                            "type": "array",
+                            "prefixItems": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "number"
+                              }
+                            ],
+                            "items": false,
+                            "minItems": 3,
+                            "maxItems": 3
+                          },
+                          "repeat": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "count": {
+                                    "type": "integer",
+                                    "minimum": 2,
+                                    "maximum": 32
+                                  },
+                                  "step": {
+                                    "type": "array",
+                                    "prefixItems": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "number"
+                                      }
+                                    ],
+                                    "items": false,
+                                    "minItems": 3,
+                                    "maxItems": 3
+                                  }
+                                },
+                                "required": [
+                                  "count",
+                                  "step"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "material",
+                          "at",
+                          "size",
+                          "repeat"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "cylinder"
+                          },
+                          "material": {
+                            "type": "string",
+                            "enum": [
+                              "epoxy",
+                              "tin",
+                              "copper",
+                              "gold",
+                              "silicon",
+                              "ceramic",
+                              "ceramicWhite",
+                              "ferrite",
+                              "aluminium",
+                              "sleeve",
+                              "rubber",
+                              "resistorBody",
+                              "bandBrown",
+                              "bandBlack",
+                              "bandOrange",
+                              "bandGold",
+                              "quartz",
+                              "lens",
+                              "nickel",
+                              "substrate",
+                              "plastic",
+                              "solder",
+                              "paper",
+                              "polymer",
+                              "mark"
+                            ]
+                          },
+                          "at": {
+                            "type": "array",
+                            "prefixItems": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "number"
+                              }
+                            ],
+                            "items": false,
+                            "minItems": 3,
+                            "maxItems": 3
+                          },
+                          "r": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                          },
+                          "r2": {
+                            "anyOf": [
+                              {
+                                "type": "number",
+                                "minimum": 0
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "h": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                          },
+                          "axis": {
+                            "type": "string",
+                            "enum": [
+                              "x",
+                              "y",
+                              "z"
+                            ]
+                          },
+                          "repeat": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "count": {
+                                    "type": "integer",
+                                    "minimum": 2,
+                                    "maximum": 32
+                                  },
+                                  "step": {
+                                    "type": "array",
+                                    "prefixItems": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "number"
+                                      }
+                                    ],
+                                    "items": false,
+                                    "minItems": 3,
+                                    "maxItems": 3
+                                  }
+                                },
+                                "required": [
+                                  "count",
+                                  "step"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "material",
+                          "at",
+                          "r",
+                          "r2",
+                          "h",
+                          "axis",
+                          "repeat"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "sphere"
+                          },
+                          "material": {
+                            "type": "string",
+                            "enum": [
+                              "epoxy",
+                              "tin",
+                              "copper",
+                              "gold",
+                              "silicon",
+                              "ceramic",
+                              "ceramicWhite",
+                              "ferrite",
+                              "aluminium",
+                              "sleeve",
+                              "rubber",
+                              "resistorBody",
+                              "bandBrown",
+                              "bandBlack",
+                              "bandOrange",
+                              "bandGold",
+                              "quartz",
+                              "lens",
+                              "nickel",
+                              "substrate",
+                              "plastic",
+                              "solder",
+                              "paper",
+                              "polymer",
+                              "mark"
+                            ]
+                          },
+                          "at": {
+                            "type": "array",
+                            "prefixItems": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "number"
+                              }
+                            ],
+                            "items": false,
+                            "minItems": 3,
+                            "maxItems": 3
+                          },
+                          "r": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                          },
+                          "repeat": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "count": {
+                                    "type": "integer",
+                                    "minimum": 2,
+                                    "maximum": 32
+                                  },
+                                  "step": {
+                                    "type": "array",
+                                    "prefixItems": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "number"
+                                      }
+                                    ],
+                                    "items": false,
+                                    "minItems": 3,
+                                    "maxItems": 3
+                                  }
+                                },
+                                "required": [
+                                  "count",
+                                  "step"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "material",
+                          "at",
+                          "r",
+                          "repeat"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "torus"
+                          },
+                          "material": {
+                            "type": "string",
+                            "enum": [
+                              "epoxy",
+                              "tin",
+                              "copper",
+                              "gold",
+                              "silicon",
+                              "ceramic",
+                              "ceramicWhite",
+                              "ferrite",
+                              "aluminium",
+                              "sleeve",
+                              "rubber",
+                              "resistorBody",
+                              "bandBrown",
+                              "bandBlack",
+                              "bandOrange",
+                              "bandGold",
+                              "quartz",
+                              "lens",
+                              "nickel",
+                              "substrate",
+                              "plastic",
+                              "solder",
+                              "paper",
+                              "polymer",
+                              "mark"
+                            ]
+                          },
+                          "at": {
+                            "type": "array",
+                            "prefixItems": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "number"
+                              }
+                            ],
+                            "items": false,
+                            "minItems": 3,
+                            "maxItems": 3
+                          },
+                          "r": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                          },
+                          "tube": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                          },
+                          "axis": {
+                            "type": "string",
+                            "enum": [
+                              "x",
+                              "y",
+                              "z"
+                            ]
+                          },
+                          "repeat": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "count": {
+                                    "type": "integer",
+                                    "minimum": 2,
+                                    "maximum": 32
+                                  },
+                                  "step": {
+                                    "type": "array",
+                                    "prefixItems": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "number"
+                                      }
+                                    ],
+                                    "items": false,
+                                    "minItems": 3,
+                                    "maxItems": 3
+                                  }
+                                },
+                                "required": [
+                                  "count",
+                                  "step"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "material",
+                          "at",
+                          "r",
+                          "tube",
+                          "axis",
+                          "repeat"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "about",
+                "inner",
+                "explode",
+                "shapes"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "marking": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "at": {
+                    "type": "array",
+                    "prefixItems": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ],
+                    "items": false,
+                    "minItems": 3,
+                    "maxItems": 3
+                  },
+                  "width": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  }
+                },
+                "required": [
+                  "at",
+                  "width"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pads": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "items": false,
+              "minItems": 2,
+              "maxItems": 2
+            }
+          }
+        },
+        "required": [
+          "name",
+          "size",
+          "bounds",
+          "parts",
+          "marking",
+          "pads"
+        ],
+        "additionalProperties": false
+      },
+      "required": [
+        "TO_220",
+        "TO_252",
+        "SOT_23",
+        "SOIC_8",
+        "QFN",
+        "BGA",
+        "AXIAL",
+        "RADIAL_CAN",
+        "POLYMER_CAN",
+        "CHIP_RESISTOR",
+        "CHIP_CAPACITOR",
+        "CHIP_LED",
+        "CHIP_FUSE",
+        "SOD_123",
+        "POWER_INDUCTOR",
+        "TOROID",
+        "CRYSTAL_HC49",
+        "CRYSTAL_SMD",
+        "HEADER",
+        "TEST_POINT",
+        "MODULE"
+      ]
+    },
+    "bySymbol": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "enum": [
+          "MOSFET_N",
+          "MOSFET_P",
+          "BJT_NPN",
+          "BJT_PNP",
+          "DIODE",
+          "ZENER",
+          "SCHOTTKY",
+          "LED",
+          "RESISTOR",
+          "CAPACITOR",
+          "CAPACITOR_POLARIZED",
+          "INDUCTOR",
+          "TRANSFORMER",
+          "FUSE",
+          "CRYSTAL",
+          "IC",
+          "CONNECTOR",
+          "OTHER"
+        ]
+      },
+      "additionalProperties": {
+        "type": "string",
+        "enum": [
+          "TO_220",
+          "TO_252",
+          "SOT_23",
+          "SOIC_8",
+          "QFN",
+          "BGA",
+          "AXIAL",
+          "RADIAL_CAN",
+          "POLYMER_CAN",
+          "CHIP_RESISTOR",
+          "CHIP_CAPACITOR",
+          "CHIP_LED",
+          "CHIP_FUSE",
+          "SOD_123",
+          "POWER_INDUCTOR",
+          "TOROID",
+          "CRYSTAL_HC49",
+          "CRYSTAL_SMD",
+          "HEADER",
+          "TEST_POINT",
+          "MODULE"
+        ]
+      },
+      "required": [
+        "MOSFET_N",
+        "MOSFET_P",
+        "BJT_NPN",
+        "BJT_PNP",
+        "DIODE",
+        "ZENER",
+        "SCHOTTKY",
+        "LED",
+        "RESISTOR",
+        "CAPACITOR",
+        "CAPACITOR_POLARIZED",
+        "INDUCTOR",
+        "TRANSFORMER",
+        "FUSE",
+        "CRYSTAL",
+        "IC",
+        "CONNECTOR",
+        "OTHER"
+      ]
+    },
+    "byNodeType": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "enum": [
+          "RAIL",
+          "IC",
+          "STAGE",
+          "COMPONENT",
+          "SIGNAL",
+          "CONNECTOR",
+          "BLOCK"
+        ]
+      },
+      "additionalProperties": {
+        "type": "string",
+        "enum": [
+          "TO_220",
+          "TO_252",
+          "SOT_23",
+          "SOIC_8",
+          "QFN",
+          "BGA",
+          "AXIAL",
+          "RADIAL_CAN",
+          "POLYMER_CAN",
+          "CHIP_RESISTOR",
+          "CHIP_CAPACITOR",
+          "CHIP_LED",
+          "CHIP_FUSE",
+          "SOD_123",
+          "POWER_INDUCTOR",
+          "TOROID",
+          "CRYSTAL_HC49",
+          "CRYSTAL_SMD",
+          "HEADER",
+          "TEST_POINT",
+          "MODULE"
+        ]
+      },
+      "required": [
+        "RAIL",
+        "IC",
+        "STAGE",
+        "COMPONENT",
+        "SIGNAL",
+        "CONNECTOR",
+        "BLOCK"
+      ]
+    }
+  },
+  "required": [
+    "schema",
+    "materials",
+    "packages",
+    "bySymbol",
+    "byNodeType"
+  ],
+  "additionalProperties": false,
+  "title": "parts.v1"
+}

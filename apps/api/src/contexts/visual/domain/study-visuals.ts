@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { SCHEMATIC_KINDS, type SchematicKind } from './bsg';
-import { COMPONENT_SYMBOLS } from './component-symbols';
+import { COMPONENT_PACKAGES, COMPONENT_SYMBOLS } from './component-symbols';
 import type { TimedSimulation } from './simulation';
 
 /**
@@ -179,6 +179,7 @@ export const componentsSchema = z
         z.object({
           name: z.string().min(1).max(80).describe('As said in class, e.g. "MOSFET de lado alto"'),
           symbol: z.enum(COMPONENT_SYMBOLS),
+          package: z.enum(COMPONENT_PACKAGES).nullable().describe('Physical package when the class says or it is obvious, else null'),
           partNumber: z.string().max(40).nullable(),
           role: z.string().min(1).max(200).describe('What it does in this circuit'),
           whyCritical: z.string().min(1).max(200).describe('Why it matters for diagnosis or repair'),
@@ -202,6 +203,11 @@ export interface PlacedComponents extends KeyComponents {
 
 /** What a study visual stores in `content`. */
 export type StudyContent = MindMap | DiagnosticFlow | TimedTimeline | PlacedComponents | TimedSimulation;
+
+/** Key components stored before packages existed (key-components@v1) read with nulls. */
+export function storedComponents(raw: PlacedComponents): PlacedComponents {
+  return { ...raw, components: raw.components.map((c) => ({ ...c, package: c.package ?? null })) };
+}
 
 export function componentsProblems(c: KeyComponents): string[] {
   const seen = new Set<string>();

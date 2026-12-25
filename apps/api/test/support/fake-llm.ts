@@ -67,9 +67,9 @@ export function cannedSchematic(prompt: string): unknown {
     kind: 'POWER_TREE',
     title: 'Alimentación del VCORE',
     nodes: [
-      { id: 'psu12v', label: 'PSU 12 V', type: 'RAIL', level: 0, voltage: '12 V', conceptName: null, evidence: { segmentFrom: 0, segmentTo: 0, quote: 'la fuente entrega doce voltios estables siempre' } },
-      { id: 'vrm_phase', label: 'Fase del VRM', type: 'STAGE', level: 0, voltage: null, conceptName: 'VRM phase', evidence: null },
-      { id: 'vcore', label: 'VCORE', type: 'RAIL', level: 0, voltage: '1.2 V', conceptName: 'VCORE', evidence: vcoreEvidence },
+      { id: 'psu12v', label: 'PSU 12 V', type: 'RAIL', symbol: null, package: null, level: 0, voltage: '12 V', conceptName: null, evidence: { segmentFrom: 0, segmentTo: 0, quote: 'la fuente entrega doce voltios estables siempre' } },
+      { id: 'vrm_phase', label: 'Fase del VRM', type: 'STAGE', symbol: null, package: null, level: 0, voltage: null, conceptName: 'VRM phase', evidence: null },
+      { id: 'vcore', label: 'VCORE', type: 'RAIL', symbol: null, package: null, level: 0, voltage: '1.2 V', conceptName: 'VCORE', evidence: vcoreEvidence },
     ],
     edges: [
       { from: 'psu12v', to: 'vrm_phase', type: 'POWERS', label: null },
@@ -124,6 +124,7 @@ function cannedComponents(prompt: string): unknown {
   const item = (name: string, quote: string, idx: number) => ({
     name,
     symbol: 'MOSFET_N',
+    package: 'TO_252',
     partNumber: null,
     role: 'Conmuta la fase',
     whyCritical: 'Se pone en corto',

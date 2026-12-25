@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { COMPONENT_PACKAGES, COMPONENT_SYMBOLS } from './component-symbols';
 
 /**
  * BusCore Schematic Graph v1 (PROJECT_PROPOSAL §5.4): the source of truth for diagrams. LLMs
@@ -27,6 +28,8 @@ export const bsgSchema = z
           id: z.string().regex(ID).describe('lower_snake_case, unique'),
           label: z.string().min(1).max(60),
           type: z.enum(NODE_TYPES),
+          symbol: z.enum(COMPONENT_SYMBOLS).nullable().describe('Schematic symbol for discrete components and ICs, else null'),
+          package: z.enum(COMPONENT_PACKAGES).nullable().describe('Physical package when the class says or it is obvious (e.g. TO_252 for a VRM MOSFET), else null'),
           level: z.number().int().min(0).max(3).describe('0 = top level; deeper levels are details'),
           voltage: z.string().max(20).nullable().describe('e.g. "1.2 V", "5 V"'),
           conceptName: z.string().max(160).nullable().describe('Name of a concept from the list, when the node is one'),
@@ -87,11 +90,11 @@ export function placeBsg(g: Bsg, segments: readonly { readonly idx: number; read
   };
 }
 
-/** Graphs stored before node evidence existed read as nodes without evidence. */
+/** Graphs stored before node evidence (v3) or symbols/packages (v4) existed read with nulls. */
 export function storedBsg(raw: unknown): PlacedBsg | null {
   if (raw === null || typeof raw !== 'object') return null;
   const g = raw as PlacedBsg;
-  return { ...g, nodes: g.nodes.map((n) => ({ ...n, evidence: n.evidence ?? null, startMs: n.startMs ?? null })) };
+  return { ...g, nodes: g.nodes.map((n) => ({ ...n, symbol: n.symbol ?? null, package: n.package ?? null, evidence: n.evidence ?? null, startMs: n.startMs ?? null })) };
 }
 
 /**
