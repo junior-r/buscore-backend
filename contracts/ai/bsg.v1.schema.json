@@ -50,6 +50,71 @@
               "BLOCK"
             ]
           },
+          "symbol": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "MOSFET_N",
+                  "MOSFET_P",
+                  "BJT_NPN",
+                  "BJT_PNP",
+                  "DIODE",
+                  "ZENER",
+                  "SCHOTTKY",
+                  "LED",
+                  "RESISTOR",
+                  "CAPACITOR",
+                  "CAPACITOR_POLARIZED",
+                  "INDUCTOR",
+                  "TRANSFORMER",
+                  "FUSE",
+                  "CRYSTAL",
+                  "IC",
+                  "CONNECTOR",
+                  "OTHER"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Schematic symbol for discrete components and ICs, else null"
+          },
+          "package": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "TO_220",
+                  "TO_252",
+                  "SOT_23",
+                  "SOIC_8",
+                  "QFN",
+                  "BGA",
+                  "AXIAL",
+                  "RADIAL_CAN",
+                  "POLYMER_CAN",
+                  "CHIP_RESISTOR",
+                  "CHIP_CAPACITOR",
+                  "CHIP_LED",
+                  "CHIP_FUSE",
+                  "SOD_123",
+                  "POWER_INDUCTOR",
+                  "TOROID",
+                  "CRYSTAL_HC49",
+                  "CRYSTAL_SMD",
+                  "HEADER",
+                  "TEST_POINT",
+                  "MODULE"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Physical package when the class says or it is obvious (e.g. TO_252 for a VRM MOSFET), else null"
+          },
           "level": {
             "type": "integer",
             "minimum": 0,
@@ -119,6 +184,8 @@
           "id",
           "label",
           "type",
+          "symbol",
+          "package",
           "level",
           "voltage",
           "conceptName",

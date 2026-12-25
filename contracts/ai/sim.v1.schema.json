@@ -78,6 +78,40 @@
             ],
             "description": "Schematic symbol for discrete components, else null"
           },
+          "package": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "TO_220",
+                  "TO_252",
+                  "SOT_23",
+                  "SOIC_8",
+                  "QFN",
+                  "BGA",
+                  "AXIAL",
+                  "RADIAL_CAN",
+                  "POLYMER_CAN",
+                  "CHIP_RESISTOR",
+                  "CHIP_CAPACITOR",
+                  "CHIP_LED",
+                  "CHIP_FUSE",
+                  "SOD_123",
+                  "POWER_INDUCTOR",
+                  "TOROID",
+                  "CRYSTAL_HC49",
+                  "CRYSTAL_SMD",
+                  "HEADER",
+                  "TEST_POINT",
+                  "MODULE"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Physical package when the class says or it is obvious, else null"
+          },
           "role": {
             "type": "string",
             "minLength": 1,
@@ -162,6 +196,7 @@
           "label",
           "type",
           "symbol",
+          "package",
           "role",
           "notes",
           "value",

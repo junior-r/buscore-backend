@@ -102,7 +102,7 @@ describe('timeline', () => {
 
 describe('components and suggestions', () => {
   it('rejects duplicates', () => {
-    const c = { name: 'Bobina', symbol: 'INDUCTOR' as const, partNumber: null, role: 'r', whyCritical: 'w', typicalValues: null, failureSymptoms: null, howToTest: null, evidence: { segmentFrom: 0, segmentTo: 0, quote: 'q' } };
+    const c = { name: 'Bobina', symbol: 'INDUCTOR' as const, package: null, partNumber: null, role: 'r', whyCritical: 'w', typicalValues: null, failureSymptoms: null, howToTest: null, evidence: { segmentFrom: 0, segmentTo: 0, quote: 'q' } };
     expect(componentsProblems({ schema: 'components.v1', title: 't', components: [c, { ...c, name: 'bobina' }] })).toEqual(['component "bobina" appears twice']);
     const s = { kind: 'MIND_MAP' as const, title: 't', reason: 'r', focus: null };
     expect(suggestionsProblems({ schema: 'visual-suggestions.v1', suggestions: [s, s] })).toEqual(['suggest each kind at most once']);

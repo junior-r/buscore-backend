@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { EDGE_TYPES, NODE_TYPES } from './bsg';
-import { COMPONENT_SYMBOLS } from './component-symbols';
+import { COMPONENT_PACKAGES, COMPONENT_SYMBOLS } from './component-symbols';
 
 /**
  * Topic simulation (sim.v1): the pieces a class talks about (rails, ICs, signals, components),
@@ -28,6 +28,7 @@ export const simulationSchema = z
           label: z.string().min(1).max(60).describe('As said in class, e.g. "KBC", "B+", "R1 10 kΩ"'),
           type: z.enum(NODE_TYPES),
           symbol: z.enum(COMPONENT_SYMBOLS).nullable().describe('Schematic symbol for discrete components, else null'),
+          package: z.enum(COMPONENT_PACKAGES).nullable().describe('Physical package when the class says or it is obvious, else null'),
           role: z.string().min(1).max(200).describe('What it does here'),
           notes: z.string().max(200).nullable().describe('What the class says about it (values, failures, how to measure)'),
           value: z.string().max(40).nullable().describe('Nominal value when stated, e.g. "3.3 V", "10 kΩ"'),
@@ -130,4 +131,9 @@ export function timeSimulation(
       endMs: startOf.get(x.segmentTo + 1) ?? startOf.get(x.segmentTo) ?? last,
     })),
   };
+}
+
+/** Simulations stored before packages existed (sim.v1 from topic-simulation@v1) read with nulls. */
+export function storedSimulation(raw: TimedSimulation): TimedSimulation {
+  return { ...raw, pieces: raw.pieces.map((p) => ({ ...p, package: p.package ?? null })) };
 }

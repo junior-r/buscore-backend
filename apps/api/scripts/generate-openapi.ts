@@ -10,6 +10,7 @@ import { conceptExtractionSchema } from '../src/contexts/knowledge/application';
 import { CLIENT_EVENT_SCHEMAS } from '../src/platform/events/client-events';
 import { bsgSchema } from '../src/contexts/visual/domain/bsg';
 import { simulationSchema } from '../src/contexts/visual/domain/simulation';
+import { PARTS_CATALOG, partsCatalogSchema } from '../src/contexts/visual/domain/parts-catalog';
 import { componentsSchema, diagnosticFlowSchema, mindMapSchema, suggestionsSchema, timelineSchema } from '../src/contexts/visual/domain/study-visuals';
 
 /** Writes contracts/openapi.json (repo root). Run with `pnpm contracts:generate`. */
@@ -56,6 +57,16 @@ async function main(): Promise<void> {
     writeFileSync(file, `${JSON.stringify(toContractJsonSchema(schema), null, 2)}\n`);
     console.log(`wrote ${file}`);
   }
+
+  // 3D parts catalog: contracts/visual/parts.v1.json (data, validated before it is written).
+  const visualDir = resolve(__dirname, '../../../../contracts/visual');
+  mkdirSync(visualDir, { recursive: true });
+  const partsFile = resolve(visualDir, 'parts.v1.json');
+  writeFileSync(partsFile, `${JSON.stringify(partsCatalogSchema.parse(PARTS_CATALOG), null, 2)}\n`);
+  console.log(`wrote ${partsFile}`);
+  const partsSchemaFile = resolve(visualDir, 'parts.v1.schema.json');
+  writeFileSync(partsSchemaFile, `${JSON.stringify(z.toJSONSchema(partsCatalogSchema), null, 2)}\n`);
+  console.log(`wrote ${partsSchemaFile}`);
 }
 
 void main();

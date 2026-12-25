@@ -5,7 +5,7 @@ const piece = (id: string): Simulation['pieces'][number] => ({
   id,
   label: id.toUpperCase(),
   type: 'SIGNAL',
-  symbol: null,
+  symbol: null, package: null,
   role: 'r',
   notes: null,
   value: null,

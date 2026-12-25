@@ -46,9 +46,9 @@ const grounder = (session: SessionContent) => {
   };
 };
 
-/** Circuit graphs: node evidence is kept only when grounded, with its class time (v3 asks for it). */
+/** Circuit graphs: node evidence is kept only when grounded, with its class time (v3 asks for it; v4 adds symbol and package). */
 const graph: VisualSpec<Bsg> = {
-  prompt: { id: 'schematic-extraction', version: 'v3' },
+  prompt: { id: 'schematic-extraction', version: 'v4' },
   schemaName: 'bsg_v1',
   schema: validBsgSchema,
   build: (g, session) => ({ title: g.title, graph: placeBsg(g, session.segments, grounder(session)), content: null, mermaid: toMermaid(g), dot: toDot(g), wavedrom: toWaveDrom(g) }),
@@ -77,7 +77,7 @@ const timeline = (session: SessionContent): VisualSpec<z.infer<typeof timelineSc
 
 /** Components keep only grounded evidence (the quote must be in the cited lines). */
 const components: VisualSpec<z.infer<typeof componentsSchema>> = {
-  prompt: { id: 'key-components', version: 'v1' },
+  prompt: { id: 'key-components', version: 'v2' },
   schemaName: 'components_v1',
   schema: withRules(componentsSchema, componentsProblems),
   build: (c, session) => {
@@ -97,7 +97,7 @@ const components: VisualSpec<z.infer<typeof componentsSchema>> = {
  * is grounded in the cited lines (otherwise it stays, without a jump to the audio).
  */
 const simulation = (session: SessionContent): VisualSpec<Simulation> => ({
-  prompt: { id: 'topic-simulation', version: 'v1' },
+  prompt: { id: 'topic-simulation', version: 'v2' },
   schemaName: 'sim_v1',
   schema: withRules(simulationSchema, (s) => simulationProblems(s, session.segments.at(-1)?.idx ?? 0)),
   build: (s, ses) => ({ title: s.title, graph: null, content: timeSimulation(s, ses.segments, grounder(ses)), mermaid: null, dot: null, wavedrom: null }),
